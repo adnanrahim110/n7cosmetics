@@ -207,8 +207,8 @@ export default function BundleForm({
             />
             <FieldError name="componentVariantIds" state={state} />
             <p className="text-xs leading-5 text-zinc-500">
-              Products are shown on the bundle detail page in the order selected
-              here.
+              Products appear on the bundle card and detail page in the order
+              selected here.
             </p>
           </section>
 
@@ -403,7 +403,7 @@ export default function BundleForm({
                     ]
                   : []
               }
-              hint="One image. Alt text is generated from the bundle title."
+              hint="We recommend one 16:9 landscape image (e.g. 1600 × 900 px). Alt text is generated from the bundle title."
               label="Primary bundle image"
               maxFiles={1}
               name="primaryMedia"

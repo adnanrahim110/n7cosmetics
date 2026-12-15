@@ -56,6 +56,8 @@ const salePageConfiguration: StorefrontPageConfiguration = {
 interface CollectionProductRow extends RowDataPacket, ProductCardRow {
   id: string;
   product_type: "STANDARD" | "BUNDLE";
+  bundle_product_names?: string;
+  individual_total_pence?: string | number;
   slug: string;
   name: string;
   inspired_by: string | null;
@@ -87,6 +89,8 @@ function mapCollectionProduct(row: CollectionProductRow): CollectionProduct {
     id: row.id,
     slug: row.slug,
     productType: row.product_type,
+    bundleProductNames: row.bundle_product_names,
+    individualTotalPence: row.individual_total_pence == null ? undefined : Number(row.individual_total_pence),
     name: row.name,
     category: row.category ?? "Fragrance",
     price: row.price_pence / 100,
@@ -166,15 +170,23 @@ async function getCollectionProducts(slug: CollectionSlug, categoryId?: string):
   const rows = slug === "bundles"
     ? await selectRows<CollectionProductRow>(
         `SELECT CAST(p.id AS CHAR) AS id, p.product_type, p.slug, p.name, p.inspired_by, p.product_code, p.audience,
-          'Bundle' AS category,
+          'Bundle' AS category, items.bundle_product_names, items.individual_total_pence,
           v.price_pence, v.compare_at_price_pence,
           (SELECT i.url FROM product_images i WHERE i.product_id = p.id ORDER BY i.sort_order, i.id LIMIT 1) AS image_url,
           COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns}
         FROM products p
         INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
+        INNER JOIN (
+          SELECT bi.bundle_product_id,
+            GROUP_CONCAT(component.name ORDER BY bi.sort_order, bi.component_variant_id SEPARATOR ' · ') AS bundle_product_names,
+            SUM(cv.price_pence * bi.quantity) AS individual_total_pence
+          FROM bundle_items bi
+          INNER JOIN product_variants cv ON cv.id = bi.component_variant_id
+          INNER JOIN products component ON component.id = cv.product_id
+          GROUP BY bi.bundle_product_id
+        ) items ON items.bundle_product_id = p.id
         WHERE p.status = 'ACTIVE'
           AND p.product_type = 'BUNDLE'
-          AND EXISTS (SELECT 1 FROM bundle_items required_component WHERE required_component.bundle_product_id = p.id)
           AND NOT EXISTS (
             SELECT 1
             FROM bundle_items invalid_component

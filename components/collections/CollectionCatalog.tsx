@@ -3,6 +3,7 @@
 import ProductCard from "@/components/ui/ProductCard";
 import Title from "@/components/ui/Title";
 import { slugify } from "@/lib/admin/form";
+import { cn } from "@/lib/cn";
 import Link from "next/link";
 import type { StorefrontCollectionPageContent } from "@/lib/storefront-pages/config";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -49,6 +50,7 @@ export default function CollectionCatalog({
   const [sortBy, setSortByState] = useState<SortOption>("name");
   const [visibleCount, setVisibleCount] = useState(productBatchSize);
   const isBundle = collection.slug === "bundles";
+  const animateProducts = !isBundle && !shouldReduceMotion;
   const usesPagination = Boolean(pagination) && !selectedCategories.length && !selectedPriceBands.length && !query.trim() && sortBy === "name";
   const usesInfiniteScroll = !usesPagination && collection.products.length > productBatchSize;
   const showCollectionControls =
@@ -222,7 +224,12 @@ export default function CollectionCatalog({
           <motion.div
             key={`${selectedCategories.join(".")}-${selectedPriceBands.join(".")}-${query}-${sortBy}-${pagination?.page ?? 1}`}
             layout
-            className={`grid grid-cols-2 gap-5 sm:grid-cols-2 sm:gap-x-6 sm:gap-y-18 md:gap-x-8 lg:grid-cols-3 lg:gap-x-10 lg:gap-y-22 xl:grid-cols-4 ${isBundle ? "xl:grid-cols-3" : ""}`}
+            className={cn(
+              "grid gap-x-5 sm:grid-cols-2 sm:gap-x-6 md:gap-x-8 lg:grid-cols-3 lg:gap-x-10",
+              isBundle
+                ? "grid-cols-1 gap-y-10 sm:gap-y-12 lg:gap-y-16"
+                : "grid-cols-2 gap-y-5 sm:gap-y-18 lg:gap-y-22 xl:grid-cols-4",
+            )}
           >
             {detail.comingSoon.enabled ? (
               <CollectionComingSoonCard
@@ -235,18 +242,19 @@ export default function CollectionCatalog({
             {visibleProducts.map((product, index) => (
               <motion.div
                 key={`${product.name}-${product.category}`}
-                layout
-                initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 42 }}
-                whileInView={{ opacity: 1, y: 0 }}
+                layout={animateProducts}
+                initial={animateProducts ? { opacity: 0, y: 42 } : false}
+                whileInView={animateProducts ? { opacity: 1, y: 0 } : undefined}
                 viewport={{ once: true, margin: "-65px" }}
-                transition={{
-                  duration: shouldReduceMotion ? 0 : 0.9,
-                  delay: shouldReduceMotion ? 0 : (index % 4) * 0.07,
+                transition={animateProducts ? {
+                  duration: 0.9,
+                  delay: (index % 4) * 0.07,
                   ease: collectionEase,
-                }}
+                } : undefined}
                 className="min-w-0"
               >
                 <ProductCard
+                  variant={isBundle ? "bundle" : "standard"}
                   product={{
                     slug: product.slug ?? slugify(product.name),
                     href:
@@ -254,6 +262,8 @@ export default function CollectionCatalog({
                         ? `/bundles/${product.slug ?? slugify(product.name)}`
                         : `/products/${product.slug ?? slugify(product.name)}`,
                     name: product.name,
+                    bundleProductNames: product.bundleProductNames,
+                    individualTotalPence: product.individualTotalPence,
                     image: product.image,
                     price: formatCollectionPrice(product.price),
                     pricePence: Math.round(product.price * 100),

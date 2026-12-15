@@ -12,6 +12,8 @@ export interface CollectionProduct extends Partial<ProductCardDetails> {
   id?: string;
   slug?: string;
   productType?: "STANDARD" | "BUNDLE";
+  bundleProductNames?: string;
+  individualTotalPence?: number;
   name: string;
   category: string;
   categoryNames?: string[];

@@ -11,12 +11,15 @@ import type { MouseEvent, ReactNode } from "react";
 import CartAction from "../commerce/CartAction";
 import { useCommerce } from "../commerce/CommerceProvider";
 import RatingStars from "../commerce/RatingStars";
+import BundlePrice from "./BundlePrice";
 import ProductCardActionContent from "./ProductCardActionContent";
 
 export interface ProductCardProduct extends Partial<ProductCardDetails> {
   slug: string;
   href?: string;
   name: string;
+  bundleProductNames?: string;
+  individualTotalPence?: number;
   image: string;
   imageAlt?: string;
   price: string;
@@ -27,24 +30,45 @@ export interface ProductCardProduct extends Partial<ProductCardDetails> {
   audience?: string | null;
 }
 
-function ProductCardSummary({ product }: { product: ProductCardProduct }) {
+interface ProductCardProps {
+  product: ProductCardProduct;
+  variant?: "standard" | "bundle";
+  cartAction?: ReactNode;
+}
+
+function ProductCardSummary({ product, variant }: Pick<ProductCardProps, "product" | "variant">) {
+  const isBundle = variant === "bundle";
   return (
-    <div className="my-2 space-y-1.5 text-left card-desktop:text-center">
-      <div className="flex flex-wrap items-center justify-start gap-1.5 card-desktop:justify-center">
+    <div className={cn(
+      "my-2",
+      isBundle ? "w-full space-y-2 text-center text-black/70" : "space-y-1.5 text-left text-black/55 card-desktop:text-center",
+    )}>
+      {isBundle && product.bundleProductNames ? (
+        <p className="line-clamp-1 wrap-anywhere text-sm leading-5 text-[#7a5d38]">
+          {product.bundleProductNames}
+        </p>
+      ) : null}
+      <div className={cn(
+        "flex items-center",
+        isBundle ? "justify-center gap-2 text-xs" : "flex-wrap justify-start gap-1.5 card-desktop:justify-center",
+      )}>
         <RatingStars rating={product.rating} size={13} />
         {product.reviewCount !== undefined ? (
-          <span className="text-[11px] text-black/55">
+          <span className={cn(!isBundle && "text-[11px]")}>
             ({product.reviewCount}{" "}
             {product.reviewCount === 1 ? "review" : "reviews"})
           </span>
         ) : null}
+        {isBundle && product.size ? (
+          <span className="ml-1 border-l border-black/30 pl-3 wrap-anywhere">{product.size}</span>
+        ) : null}
       </div>
-      {product.scentFamilies?.length ? (
+      {!isBundle && product.scentFamilies?.length ? (
         <p className="text-xs leading-5 text-[#7a5d38]">
           {product.scentFamilies.join(" · ")}
         </p>
       ) : null}
-      {product.size ? <p className="text-xs text-black/55">{product.size}</p> : null}
+      {!isBundle && product.size ? <p className="text-xs">{product.size}</p> : null}
     </div>
   );
 }
@@ -102,8 +126,10 @@ function GenderBadge({ audience, soldOut }: { audience?: string | null; soldOut:
   );
 }
 
-export default function ProductCard({ product, cartAction }: { product: ProductCardProduct; cartAction?: ReactNode }) {
+export default function ProductCard({ product, variant = "standard", cartAction }: ProductCardProps) {
   const { isWishlisted, toggleWishlist, getStock } = useCommerce();
+  const isBundle = variant === "bundle";
+  const imageAspect = isBundle ? "aspect-video" : "aspect-4/5 card-desktop:aspect-3/4";
   const soldOut = getStock(product.slug).soldOut;
   const [imageScope, animateImage] = useAnimate<HTMLDivElement>();
   const shouldReduceMotion = useReducedMotion();
@@ -113,6 +139,28 @@ export default function ProductCard({ product, cartAction }: { product: ProductC
   const wishlisted = isWishlisted(slug);
   const inspiredBy = product.inspiredBy?.trim();
   const productCode = product.productCode?.trim();
+  const actionClasses = cn(
+    "group/btn pointer-events-auto relative flex min-h-11 w-full items-center justify-center overflow-hidden px-2 font-semibold uppercase tracking-[0.12em] transition-colors active:bg-[#1A1A1A] card-desktop:mt-0 card-desktop:w-auto card-desktop:px-6 card-desktop:py-3 card-desktop:font-normal card-desktop:tracking-widest motion-reduce:transition-none",
+    isBundle
+      ? "text-xs focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#7a5d38]"
+      : "text-[9px] card-desktop:min-h-0 card-desktop:text-xs",
+  );
+  const image = (
+    <Image
+      src={product.image}
+      alt={productImageAlt({ ...product, productType: href.startsWith("/bundles/") ? "BUNDLE" : "STANDARD" }, product.imageAlt)}
+      fill
+      sizes={isBundle
+        ? "(max-width: 639px) calc(100vw - 40px), (max-width: 1023px) calc(50vw - 44px), (max-width: 1439px) calc((100vw - 176px) / 3), 422px"
+        : "(max-width: 639px) calc(50vw - 40px), (max-width: 1023px) calc(50vw - 32px), 280px"}
+      className={cn(
+        "object-contain",
+        soldOut && "opacity-55",
+        !isBundle && "drop-shadow-[0_18px_18px_rgba(48,33,19,0.2)] card-desktop:p-0 card-desktop:drop-shadow-none",
+        !isBundle && (productCode ? "px-3 pt-3 pb-12" : "p-3"),
+      )}
+    />
+  );
 
   function handleMouseMove(event: MouseEvent<HTMLElement>) {
     if (soldOut || shouldReduceMotion || !imageScope.current ||
@@ -131,48 +179,52 @@ export default function ProductCard({ product, cartAction }: { product: ProductC
 
   return (
     <article
-      className={cn("relative mx-auto flex w-full max-w-sm flex-col card-desktop:max-w-none card-desktop:cursor-pointer", !soldOut && "group")}
-      onMouseMove={handleMouseMove}
-      onMouseLeave={handleMouseLeave}
+      className={cn(
+        "relative mx-auto flex w-full flex-col card-desktop:cursor-pointer",
+        isBundle ? "h-full" : "max-w-sm card-desktop:max-w-none",
+        !soldOut && "group",
+      )}
+      onMouseMove={isBundle ? undefined : handleMouseMove}
+      onMouseLeave={isBundle ? undefined : handleMouseLeave}
     >
       <Link
         aria-label={`View ${product.name}`}
         className="absolute inset-0 z-20 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#967C55]"
         href={href}
       />
-      <div className="pointer-events-none relative aspect-4/5 overflow-hidden border border-black/8 bg-[linear-gradient(145deg,#f7f2ea_0%,#ece2d4_100%)] card-desktop:aspect-3/4 card-desktop:overflow-visible card-desktop:border-0 card-desktop:bg-none card-desktop:perspective-distant">
-        <div className="relative h-full w-full card-desktop:transform-3d max-sm:transform-none! pointer-coarse:transform-none! [@media(hover:none)]:transform-none! motion-reduce:transform-none!" ref={imageScope}>
-          <div aria-hidden="true" className="absolute inset-x-[14%] bottom-[7%] h-[12%] rounded-full bg-black/10 blur-xl card-desktop:hidden" />
-          {!soldOut ? (
-            <div aria-hidden="true" className="absolute inset-10 hidden rounded-full bg-white/40 blur-2xl transition-all duration-700 ease-out card-desktop:block motion-reduce:transition-none">
-              <div className="absolute inset-[-10%] bg-linear-to-tr from-[#967C55]/20 to-transparent opacity-0 transition-opacity duration-1000 ease-[0.65,0,0.35,1] group-hover:opacity-100 motion-reduce:transition-none" />
-              <div className="absolute left-1/2 top-1/2 aspect-square w-[140%] -translate-x-1/2 -translate-y-1/2 scale-50 rounded-full bg-[radial-gradient(circle,rgba(150,124,85,0.08)_0%,transparent_60%)] opacity-0 transition-all duration-1000 ease-[0.65,0,0.35,1] group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none" />
-              <div className="absolute left-1/2 top-1/2 aspect-square w-[80%] -translate-x-1/2 -translate-y-1/2 scale-50 rounded-full bg-[radial-gradient(circle,rgba(150,124,85,0.15)_0%,transparent_70%)] opacity-0 transition-all duration-700 delay-75 ease-[0.65,0,0.35,1] group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none" />
-            </div>
-          ) : null}
-          <div className={cn("absolute inset-0 card-desktop:inset-x-0 card-desktop:top-0 card-desktop:z-20 card-desktop:flex card-desktop:items-center card-desktop:justify-center card-desktop:translate-z-20", productCode ? "card-desktop:bottom-14" : "card-desktop:bottom-0")}>
-            <div className={cn(
-              "relative h-full w-full card-desktop:w-4/5",
-              productCode ? "card-desktop:h-[82%]" : "card-desktop:h-4/5",
-              !soldOut && "card-desktop:transition-transform card-desktop:duration-700 card-desktop:ease-[0.65,0,0.35,1] motion-safe:card-desktop:group-hover:scale-110 motion-safe:card-desktop:group-hover:-translate-y-4 motion-reduce:transition-none",
-            )}>
-              <Image
-                src={product.image}
-                alt={productImageAlt({ ...product, productType: href.startsWith("/bundles/") ? "BUNDLE" : "STANDARD" }, product.imageAlt)}
-                fill
-                sizes="(max-width: 639px) calc(50vw - 40px), (max-width: 1023px) calc(50vw - 32px), 280px"
-                className={cn("object-contain drop-shadow-[0_18px_18px_rgba(48,33,19,0.2)] card-desktop:p-0 card-desktop:drop-shadow-none", soldOut && "opacity-55", productCode ? "px-3 pt-3 pb-12" : "p-3")}
-              />
-            </div>
-          </div>
-          {productCode || inspiredBy ? (
-            <div className="absolute inset-x-0 bottom-0 z-40 card-desktop:bottom-5 card-desktop:flex card-desktop:justify-center card-desktop:px-4 card-desktop:translate-z-25">
-              <div className="w-full card-desktop:w-fit card-desktop:min-w-40 card-desktop:max-w-full">
-                <ProductCardLabels code={productCode} inspiredBy={inspiredBy} />
+      <div className={cn(
+        "pointer-events-none relative overflow-hidden border border-black/8 bg-[linear-gradient(145deg,#f7f2ea_0%,#ece2d4_100%)]",
+        imageAspect,
+        isBundle ? "shrink-0" : "card-desktop:overflow-visible card-desktop:border-0 card-desktop:bg-none card-desktop:perspective-distant",
+      )}>
+        {isBundle ? image : (
+          <div className="relative h-full w-full card-desktop:transform-3d max-sm:transform-none! pointer-coarse:transform-none! [@media(hover:none)]:transform-none! motion-reduce:transform-none!" ref={imageScope}>
+            <div aria-hidden="true" className="absolute inset-x-[14%] bottom-[7%] h-[12%] rounded-full bg-black/10 blur-xl card-desktop:hidden" />
+            {!soldOut ? (
+              <div aria-hidden="true" className="absolute inset-10 hidden rounded-full bg-white/40 blur-2xl transition-all duration-700 ease-out card-desktop:block motion-reduce:transition-none">
+                <div className="absolute inset-[-10%] bg-linear-to-tr from-[#967C55]/20 to-transparent opacity-0 transition-opacity duration-1000 ease-[0.65,0,0.35,1] group-hover:opacity-100 motion-reduce:transition-none" />
+                <div className="absolute left-1/2 top-1/2 aspect-square w-[140%] -translate-x-1/2 -translate-y-1/2 scale-50 rounded-full bg-[radial-gradient(circle,rgba(150,124,85,0.08)_0%,transparent_60%)] opacity-0 transition-all duration-1000 ease-[0.65,0,0.35,1] group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none" />
+                <div className="absolute left-1/2 top-1/2 aspect-square w-[80%] -translate-x-1/2 -translate-y-1/2 scale-50 rounded-full bg-[radial-gradient(circle,rgba(150,124,85,0.15)_0%,transparent_70%)] opacity-0 transition-all duration-700 delay-75 ease-[0.65,0,0.35,1] group-hover:scale-100 group-hover:opacity-100 motion-reduce:transition-none" />
+              </div>
+            ) : null}
+            <div className={cn("absolute inset-0 card-desktop:inset-x-0 card-desktop:top-0 card-desktop:z-20 card-desktop:flex card-desktop:items-center card-desktop:justify-center card-desktop:translate-z-20", productCode ? "card-desktop:bottom-14" : "card-desktop:bottom-0")}>
+              <div className={cn(
+                "relative h-full w-full card-desktop:w-4/5",
+                productCode ? "card-desktop:h-[82%]" : "card-desktop:h-4/5",
+                !soldOut && "card-desktop:transition-transform card-desktop:duration-700 card-desktop:ease-[0.65,0,0.35,1] motion-safe:card-desktop:group-hover:scale-110 motion-safe:card-desktop:group-hover:-translate-y-4 motion-reduce:transition-none",
+              )}>
+                {image}
               </div>
             </div>
-          ) : null}
-        </div>
+            {productCode || inspiredBy ? (
+              <div className="absolute inset-x-0 bottom-0 z-40 card-desktop:bottom-5 card-desktop:flex card-desktop:justify-center card-desktop:px-4 card-desktop:translate-z-25">
+                <div className="w-full card-desktop:w-fit card-desktop:min-w-40 card-desktop:max-w-full">
+                  <ProductCardLabels code={productCode} inspiredBy={inspiredBy} />
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
         {soldOut ? (
           <div className="absolute inset-0 z-50 flex items-center justify-center">
             <span className="border border-white/30 bg-[#1A1A1A]/80 px-4 py-2.5 text-center text-[10px] font-semibold uppercase tracking-[0.18em] text-white shadow-lg backdrop-blur-md sm:px-5 sm:text-xs">Sold Out</span>
@@ -180,7 +232,7 @@ export default function ProductCard({ product, cartAction }: { product: ProductC
         ) : null}
       </div>
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-40 aspect-4/5 card-desktop:aspect-3/4">
+      <div className={cn("pointer-events-none absolute inset-x-0 top-0 z-40", imageAspect)}>
         <div className="contents card-desktop:absolute card-desktop:inset-y-0 card-desktop:right-0 card-desktop:block card-desktop:w-16 card-desktop:overflow-hidden">
           <div className="contents card-desktop:absolute card-desktop:right-0 card-desktop:top-1/2 card-desktop:flex card-desktop:-translate-y-1/2 card-desktop:flex-col card-desktop:items-center card-desktop:gap-3 card-desktop:lg:right-4">
             <button
@@ -205,19 +257,41 @@ export default function ProductCard({ product, cartAction }: { product: ProductC
         </div>
       </div>
 
-      <div className="pointer-events-none relative z-30 flex flex-1 flex-col pt-3 text-left card-desktop:mt-1 card-desktop:flex-initial card-desktop:items-center card-desktop:pt-0 card-desktop:text-center">
-        <h3 className="line-clamp-1 font-heading text-base tracking-wide text-[#1A1A1A] card-desktop:mb-1 card-desktop:text-xl">
+      <div className={cn(
+        "pointer-events-none relative z-30 flex flex-1 flex-col",
+        isBundle
+          ? "items-center pt-4 text-center"
+          : "pt-3 text-left card-desktop:mt-1 card-desktop:flex-initial card-desktop:items-center card-desktop:pt-0 card-desktop:text-center",
+      )}>
+        <h3 className={cn(
+          "font-heading tracking-wide text-[#1A1A1A]",
+          isBundle ? "text-balance wrap-anywhere text-xl" : "line-clamp-1 text-base card-desktop:mb-1 card-desktop:text-xl",
+        )}>
           {product.name}
         </h3>
-        <ProductCardSummary product={product} />
-        <span className="mt-1 text-[15px] font-bold text-[#1A1A1A] card-desktop:mb-3 card-desktop:mt-0 card-desktop:text-base">{product.price}</span>
+        <ProductCardSummary product={product} variant={variant} />
+        {isBundle ? (
+          <BundlePrice variant="card" pricePence={product.pricePence} individualTotalPence={product.individualTotalPence} />
+        ) : (
+          <span className="mt-1 text-[15px] font-bold text-[#1A1A1A] card-desktop:mb-3 card-desktop:mt-0 card-desktop:text-base">
+            {product.price}
+          </span>
+        )}
         {cartAction ? (
           <div className="pointer-events-auto mt-2 card-desktop:mt-0 card-desktop:w-full">{cartAction}</div>
         ) : (
           <CartAction
             ariaLabel={soldOut ? `${product.name} is sold out` : `Add ${product.name} to cart`}
-            className="group/btn pointer-events-auto relative mt-2 flex min-h-11 w-full items-center justify-center overflow-hidden bg-[#967C55] px-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-white transition-colors enabled:active:bg-[#1A1A1A] disabled:cursor-not-allowed disabled:opacity-50 card-desktop:mt-0 card-desktop:min-h-0 card-desktop:w-auto card-desktop:px-6 card-desktop:py-3 card-desktop:text-xs card-desktop:font-normal card-desktop:tracking-widest motion-reduce:transition-none"
-            inCartClassName={cn("group/btn pointer-events-auto relative mt-3 flex min-h-11 w-full items-center justify-center overflow-hidden border border-[#967C55]/55 bg-[#f5efe5] px-2 text-[9px] font-semibold uppercase tracking-[0.12em] text-[#6f5738] transition-colors active:border-[#1A1A1A] active:bg-[#1A1A1A] active:text-white card-desktop:mt-0 card-desktop:min-h-0 card-desktop:w-auto card-desktop:border-[#967C55]/60 card-desktop:px-6 card-desktop:py-3 card-desktop:text-xs card-desktop:font-normal card-desktop:tracking-widest motion-reduce:transition-none", !soldOut && "card-desktop:hover:border-[#6f5738] card-desktop:hover:text-white")}
+            className={cn(
+              actionClasses,
+              "mt-2 text-white disabled:cursor-not-allowed disabled:opacity-50",
+              isBundle ? "bg-[#7a5d38]" : "bg-[#967C55]",
+            )}
+            inCartClassName={cn(
+              actionClasses,
+              "mt-3 border border-[#967C55]/55 bg-[#f5efe5] text-[#6f5738] active:border-[#1A1A1A] active:text-white card-desktop:border-[#967C55]/60",
+              !soldOut && "card-desktop:hover:border-[#6f5738] card-desktop:hover:text-white",
+            )}
             disabled={soldOut}
             product={commerceProduct}
             inCartChildren={<ProductCardActionContent inCart soldOut={soldOut} />}

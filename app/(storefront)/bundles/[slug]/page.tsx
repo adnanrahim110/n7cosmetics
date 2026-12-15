@@ -1,10 +1,11 @@
 import ProductDetailActions from "@/components/commerce/ProductDetailActions";
 import ProductStockStatus from "@/components/commerce/ProductStockStatus";
-import ProductCodeBar from "@/components/ui/ProductCodeBar";
+import BundleIncludedProducts from "@/components/commerce/product-page/BundleIncludedProducts";
 import ProductGallery from "@/components/commerce/ProductGallery";
 import ProductReviews from "@/components/commerce/ProductReviews";
 import ProductInformationAccordion from "@/components/commerce/product-page/ProductInformationAccordion";
 import ProductReturnsSummary from "@/components/commerce/product-page/ProductReturnsSummary";
+import BundlePrice from "@/components/ui/BundlePrice";
 import Title from "@/components/ui/Title";
 import RatingStars from "@/components/commerce/RatingStars";
 import { getStorefrontBundle } from "@/lib/commerce/bundles";
@@ -13,7 +14,6 @@ import { productStructuredData, structuredDataJson } from "@/lib/commerce/seo";
 import { pageMetadata } from "@/lib/metadata";
 import { ArrowLeft, BadgeCheck, Check, Clock3, PackageCheck, ShieldCheck, Truck } from "lucide-react";
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
@@ -21,10 +21,6 @@ export const dynamic = "force-dynamic";
 
 interface BundlePageProps {
   params: Promise<{ slug: string }>;
-}
-
-function money(pence: number): string {
-  return new Intl.NumberFormat("en-GB", { style: "currency", currency: "GBP" }).format(pence / 100);
 }
 
 export async function generateMetadata({ params }: BundlePageProps): Promise<Metadata> {
@@ -43,7 +39,9 @@ export default async function BundlePage({ params }: BundlePageProps) {
   const bundle = await getStorefrontBundle((await params).slug);
   if (!bundle) notFound();
   const reviewSummary = await getProductReviewSummary(bundle.id);
-  const saving = bundle.compareAtPricePence ? Math.round((1 - bundle.pricePence / bundle.compareAtPricePence) * 100) : null;
+  const individualTotalPence = bundle.componentsAvailable
+    ? bundle.components.reduce((total, item) => total + item.pricePence * item.quantity, 0)
+    : undefined;
   const gallery = [
     ...bundle.images.map((image) => ({ url: image.url, type: "image" as const, alt: image.alt })),
     ...bundle.videos.map((video) => ({ url: video.url, type: "video" as const, alt: video.title })),
@@ -70,51 +68,20 @@ export default async function BundlePage({ params }: BundlePageProps) {
           <div className="mt-7 grid gap-10 lg:grid-cols-[1.06fr_0.94fr] lg:items-start lg:gap-14 xl:gap-20">
             <ProductGallery items={gallery} productName={bundle.name} />
 
-            <div className="lg:sticky lg:top-28">
+            <div className="min-w-0 lg:sticky lg:top-28">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <p className="text-[10px] font-semibold uppercase tracking-[0.28em] text-[#8d6745]">N7 Cosmetics · Curated bundle</p>
               </div>
-              <Title as="h1" className="mt-4" text={bundle.name} tone="ink" />
+              <Title as="h1" className="mt-4 wrap-anywhere tracking-[-0.035em]" text={bundle.name} tone="ink" variant="subsection" />
               <a className="mt-5 inline-flex items-center gap-3 text-xs text-black/55 transition hover:text-black" href="#reviews">
                 <RatingStars rating={reviewSummary.averageRating} size={14} />
                 <span>{reviewSummary.totalReviews ? `${reviewSummary.averageRating.toFixed(1)} · ${reviewSummary.totalReviews} ${reviewSummary.totalReviews === 1 ? "review" : "reviews"}` : "No reviews yet"}</span>
               </a>
               <p className="mt-6 max-w-xl text-base font-light leading-7 text-black/62">{bundle.shortDescription ?? bundle.description ?? "A considered selection of N7 fragrances, curated to be enjoyed together."}</p>
 
-              <section className="mt-7 border-y border-black/12 py-6" aria-labelledby="bundle-products-title">
-                <div className="flex items-end justify-between gap-4">
-                  <div>
-                    <p className="text-[9px] font-semibold uppercase tracking-[0.24em] text-[#8d6745]">The complete set</p>
-                    <Title
-                      className="mt-2"
-                      id="bundle-products-title"
-                      text="Included products"
-                      tone="gold"
-                      variant="small"
-                    />
-                  </div>
-                  <span className="text-[10px] font-semibold uppercase tracking-[0.15em] text-black/35">{bundle.components.length} selected</span>
-                </div>
-                <div className="mt-5 grid gap-3 sm:grid-cols-2">
-                  {bundle.components.map((component) => (
-                    <Link className="group grid grid-cols-[68px_minmax(0,1fr)] items-center gap-3 border border-black/10 bg-white/35 p-2.5 transition hover:border-[#8d6745]/45 hover:bg-white/60" href={`/products/${component.slug}`} key={component.variantId}>
-                      <span className="relative aspect-square overflow-hidden bg-[#e8dfd1]"><Image alt={component.imageAlt} className="object-contain p-1.5" fill sizes="68px" src={component.image} /></span>
-                      <span className="min-w-0">
-                        <ProductCodeBar code={component.productCode} className="mb-2" compact />
-                        <span className="flex items-start justify-between gap-2"><span className="line-clamp-2 font-heading text-base leading-tight group-hover:text-[#8d6745]">{component.name}</span><Check className="mt-0.5 shrink-0 text-[#66704b]" size={14} /></span>
-                        <span className="mt-1 block text-[10px] uppercase tracking-[0.12em] text-black/38">{component.quantity > 1 ? `${component.quantity} × ` : ""}{component.variantTitle}</span>
-                      </span>
-                    </Link>
-                  ))}
-                </div>
-                {!bundle.components.length ? <p className="mt-5 text-sm text-red-700">This bundle is being prepared and cannot be purchased yet.</p> : null}
-              </section>
+              <BundleIncludedProducts products={bundle.components} />
 
-              <div className="mt-7 flex flex-wrap items-end gap-x-4 gap-y-2 border-b border-black/12 pb-7">
-                <span className="font-heading text-3xl font-normal sm:text-4xl">{money(bundle.pricePence)}</span>
-                {bundle.compareAtPricePence ? <span className="pb-1 text-base text-black/32 line-through">{money(bundle.compareAtPricePence)}</span> : null}
-                {saving ? <span className="mb-1 bg-[#8d6745] px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-white">Save {saving}%</span> : null}
-              </div>
+              <BundlePrice variant="detail" pricePence={bundle.pricePence} individualTotalPence={individualTotalPence} />
 
               <div className="mt-6">
                 <div className="flex items-end justify-between gap-4">
