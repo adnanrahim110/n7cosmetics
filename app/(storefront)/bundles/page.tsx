@@ -1,5 +1,5 @@
+import BundleHero from "@/components/collections/BundleHero";
 import CollectionCatalog from "@/components/collections/CollectionCatalog";
-import ProductHero from "@/components/collections/CollectionHero";
 import { collectionDesigns } from "@/components/collections/collection-config";
 import { getCollectionPage } from "@/lib/commerce/collections";
 import { pageMetadata } from "@/lib/metadata";
@@ -16,7 +16,7 @@ export default async function BundlesPage() {
 
   return (
     <>
-      <ProductHero content={collection} design={design} />
+      <BundleHero content={collection} />
       <CollectionCatalog collection={collection} design={design} />
     </>
   );
