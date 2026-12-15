@@ -29,6 +29,8 @@ import { cn } from "@/lib/cn";
 
 const ProductSearchDialog = dynamic(() => import("./ProductSearchDialog"), { ssr: false });
 
+const christmasLights = "flex-1 bg-[url(/imgs/christmas-lights.avif)] bg-contain bg-repeat-x mask-[linear-gradient(to_right,transparent,black_0.75rem)]";
+
 interface AnnouncementMarqueeProps {
   items: Array<{
     text: string;
@@ -311,14 +313,23 @@ export default function Header({ content }: { content: HeaderContent }) {
           </div>
 
           <div
-            className={`grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 px-4 py-2 transition-[background-color,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] sm:gap-4 sm:px-6 sm:py-3 lg:px-8 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:items-stretch xl:gap-0 ${
+            className={cn(
+              "relative grid w-full grid-cols-[auto_minmax(0,1fr)] items-center gap-3 px-4 py-2 transition-[background-color,border-color,box-shadow] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] sm:gap-4 sm:px-6 sm:py-3 lg:px-8 xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] xl:items-stretch xl:gap-0",
               isScrolled
                 ? "border-b border-[#1A1A1A]/5 bg-white/95 shadow-sm backdrop-blur-2xl"
                 : forceDarkText
                   ? "border-b border-[#1A1A1A]/6 bg-[#f3eee5]/95 shadow-sm backdrop-blur-2xl"
-                  : "border-b border-transparent bg-transparent"
-            }`}
+                  : "border-b border-transparent bg-transparent",
+            )}
           >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 top-0 flex h-8 pl-20 sm:h-9 sm:pl-22 lg:pl-24 xl:h-12 xl:gap-24 xl:pl-0"
+            >
+              <span className={cn(christmasLights, "hidden -scale-x-100 xl:block")} />
+              <span className={christmasLights} />
+            </div>
+
             <div className="hidden min-w-0 items-stretch justify-end xl:flex">
               <nav className="hidden self-stretch items-center gap-x-6 pr-6 2xl:gap-x-10 2xl:pr-10 xl:flex">
                 {renderNavLinks(leftLinks, 0, forceDarkText)}
