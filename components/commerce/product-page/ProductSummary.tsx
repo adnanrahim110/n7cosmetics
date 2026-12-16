@@ -7,15 +7,10 @@ import type { StorefrontProduct } from "@/lib/commerce/catalog";
 import type { PublicShippingMethod } from "@/lib/commerce/legal";
 import type { ProductReviewSummary } from "@/lib/commerce/reviews";
 import type { PublicSiteSettings } from "@/lib/commerce/settings";
-import { CircleDivide, User } from "lucide-react";
+import { CircleDivide } from "lucide-react";
 import ProductAccordions from "./ProductAccordions";
 import ProductDelivery from "./ProductDelivery";
-
-const audienceLabels: Record<string, string> = {
-  MEN: "Men",
-  WOMEN: "Women",
-  UNISEX: "Unisex",
-};
+import ProductOrientationTag from "./ProductOrientationTag";
 
 function money(pence: number): string {
   return new Intl.NumberFormat("en-GB", {
@@ -77,11 +72,7 @@ export default function ProductSummary({
             Inspired by&nbsp;<span className="text-primary-800 font-bold">{inspiredBy}</span>
           </span>
         ) : (
-          <span className="inline-flex font-body max-w-full items-center border border-primary-400/40 bg-primary-400/40 px-2 py-1.5 text-xs tracking-wide text-primary-900 wrap-anywhere">
-            <User className="mr-0.5" size={13} strokeWidth={2} />
-            <strong className="mr-1">Orientation:</strong>{" "}
-            {audienceLabels[product.audience]}
-          </span>
+          <ProductOrientationTag audience={product.audience} />
         )}
         <ProductCodeBar
           code={product.productCode}
@@ -111,21 +102,22 @@ export default function ProductSummary({
           </a>
         </div>
       </div>
-      {inspiredBy ? (
+      {product.showConcentration || inspiredBy ? (
         <div className="mt-1 flex flex-wrap gap-2">
-          <span className="inline-flex font-body max-w-full items-center border border-black/50 bg-white px-2 py-1.5 text-xs tracking-wide text-black wrap-anywhere">
-            <CircleDivide
-              className="rotate-45 mr-0.5"
-              size={13}
-              strokeWidth={2}
-            />
-            <strong className="mr-1">Concentration:</strong> Extrait De Parfum
-          </span>
-          <span className="inline-flex font-body max-w-full items-center border border-primary-400/40 bg-primary-400/40 px-2 py-1.5 text-xs tracking-wide text-primary-900 wrap-anywhere">
-            <User className="mr-0.5" size={13} strokeWidth={2} />
-            <strong className="mr-1">Orientation:</strong>{" "}
-            {audienceLabels[product.audience]}
-          </span>
+          {product.showConcentration && (
+            <span className="inline-flex font-body max-w-full items-center border border-black/50 bg-white px-2 py-1.5 text-xs tracking-wide text-black wrap-anywhere">
+              <CircleDivide aria-hidden="true" className="mr-0.5 shrink-0 rotate-45" size={13} strokeWidth={2} />
+              <span>
+                <strong>Concentration:</strong> Extrait De Parfum
+              </span>
+              {product.concentrationPercentage !== null && (
+                <span className="ml-2 shrink-0 rounded-full bg-primary-200 px-2 text-[11px] font-semibold tracking-normal text-primary-950 tabular-nums">
+                  {product.concentrationPercentage}%
+                </span>
+              )}
+            </span>
+          )}
+          {inspiredBy && <ProductOrientationTag audience={product.audience} />}
         </div>
       ) : null}
       {shortDescription ? (

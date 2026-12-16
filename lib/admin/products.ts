@@ -60,6 +60,8 @@ export interface ProductFormRecord extends RowDataPacket {
   brand: string | null;
   inspired_by: string | null;
   product_code: string | null;
+  show_concentration: number;
+  concentration_percentage: string | null;
   audience: "MEN" | "WOMEN" | "UNISEX" | "UNSPECIFIED";
   fragrance_notes_json: string[] | string | null;
   scent_profile_json: unknown;
@@ -231,7 +233,7 @@ export async function getProductForEdit(id: string): Promise<ProductFormRecord |
        CAST(p.id AS CHAR) AS id,
        p.name, p.slug, p.product_type, p.status, p.short_description, p.description,
        p.brand, p.inspired_by, p.product_code, p.audience, p.fragrance_notes_json, p.scent_profile_json, p.featured,
-       p.track_inventory, p.seo_title, p.seo_description,
+       p.show_concentration, p.concentration_percentage, p.track_inventory, p.seo_title, p.seo_description,
        CAST(v.id AS CHAR) AS variant_id, v.title AS variant_title, v.sku,
        v.price_pence, v.compare_at_price_pence, v.cost_pence, v.stock_on_hand,
        v.low_stock_threshold, v.weight_grams,

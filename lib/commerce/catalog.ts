@@ -38,6 +38,8 @@ export interface StorefrontProduct {
   brand: string | null;
   inspiredBy: string | null;
   productCode: string | null;
+  showConcentration: boolean;
+  concentrationPercentage: number | null;
   audience: string;
   notes: string[];
   noteGroups: ProductNoteGroups;
@@ -88,6 +90,8 @@ interface StorefrontProductRow extends RowDataPacket {
   brand: string | null;
   inspired_by: string | null;
   product_code: string | null;
+  show_concentration: number;
+  concentration_percentage: string | null;
   audience: string;
   fragrance_notes_json: unknown;
   scent_profile_json: unknown;
@@ -166,6 +170,7 @@ export async function getStorefrontProduct(slug: string, expectedType: "STANDARD
     const row = await selectOne<StorefrontProductRow>(
       `SELECT CAST(p.id AS CHAR) AS id, CAST(v.id AS CHAR) AS variant_id, p.product_type, p.status, p.slug, p.name,
          p.short_description, p.description, p.brand, p.inspired_by, p.product_code, p.audience,
+         p.show_concentration, p.concentration_percentage,
          p.fragrance_notes_json, p.scent_profile_json, p.seo_title, p.seo_description, p.track_inventory,
          (SELECT col.slug
           FROM product_collections pc
@@ -216,6 +221,8 @@ export async function getStorefrontProduct(slug: string, expectedType: "STANDARD
       brand: row.brand,
       inspiredBy: row.inspired_by,
       productCode: row.product_code,
+      showConcentration: Boolean(row.show_concentration),
+      concentrationPercentage: row.concentration_percentage === null ? null : Number(row.concentration_percentage),
       audience: row.audience,
       notes: [...noteGroups.top, ...noteGroups.heart, ...noteGroups.base],
       noteGroups,

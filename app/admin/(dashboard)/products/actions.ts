@@ -29,6 +29,12 @@ const productInputSchema = z.object({
   brand: z.string().max(150).nullable(),
   inspiredBy: z.string().max(190).nullable(),
   productCode: z.string().max(100).nullable(),
+  showConcentration: z.boolean(),
+  concentrationPercentage: z.string()
+    .regex(/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/, "Enter a percentage with up to two decimal places.")
+    .transform(Number)
+    .pipe(z.number().max(100, "Enter a percentage between 0 and 100."))
+    .nullable(),
   audience: z.enum(["MEN", "WOMEN", "UNISEX", "UNSPECIFIED"]),
   fragranceNotes: z.object({ top: noteListSchema, heart: noteListSchema, base: noteListSchema }),
   scentProfile: scentProfileSchema,
@@ -95,6 +101,7 @@ function parseProductForm(formData: FormData) {
   const pricePence = poundsToPence(formString(formData, "price"));
   const status = formString(formData, "status");
   const stock = formString(formData, "stockOnHand");
+  const showConcentration = formCheckbox(formData, "showConcentration");
   const weight = formString(formData, "weightGrams");
   return productInputSchema.safeParse({
     name: formString(formData, "name"),
@@ -105,6 +112,8 @@ function parseProductForm(formData: FormData) {
     brand: nullableFormString(formData, "brand"),
     inspiredBy: nullableFormString(formData, "inspiredBy"),
     productCode: nullableFormString(formData, "productCode"),
+    showConcentration,
+    concentrationPercentage: showConcentration ? nullableFormString(formData, "concentrationPercentage") : null,
     audience: formString(formData, "audience"),
     fragranceNotes: {
       top: parseNoteList(formString(formData, "topNotes")),
@@ -228,11 +237,12 @@ export async function createProductAction(returnTo: string, _previousState: Prod
       const created = await executeMutation(
         `INSERT INTO products
            (name, slug, product_type, status, short_description, description, brand, inspired_by, product_code,
-            audience, fragrance_notes_json, scent_profile_json, featured, track_inventory, seo_title, seo_description, published_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, IF(? = 'ACTIVE', CURRENT_TIMESTAMP(3), NULL))`,
+            audience, fragrance_notes_json, scent_profile_json, featured, show_concentration, concentration_percentage,
+            track_inventory, seo_title, seo_description, published_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, IF(? = 'ACTIVE', CURRENT_TIMESTAMP(3), NULL))`,
         [product.name, slug, product.productType, product.status, product.shortDescription, product.description,
          product.brand, product.inspiredBy, product.productCode, product.audience, JSON.stringify(product.fragranceNotes), JSON.stringify(product.scentProfile), product.featured,
-         product.seoTitle, product.seoDescription, product.status],
+         product.showConcentration, product.concentrationPercentage, product.seoTitle, product.seoDescription, product.status],
         connection,
       );
       const id = String(created.insertId);
@@ -323,12 +333,12 @@ export async function updateProductAction(productId: string, returnTo: string, _
         `UPDATE products SET
            name = ?, slug = ?, product_type = ?, status = ?, short_description = ?, description = ?,
            brand = ?, inspired_by = ?, product_code = ?, audience = ?, fragrance_notes_json = ?, scent_profile_json = ?, featured = ?,
-           track_inventory = 1, seo_title = ?, seo_description = ?,
+           show_concentration = ?, concentration_percentage = ?, track_inventory = 1, seo_title = ?, seo_description = ?,
            published_at = CASE WHEN ? = 'ACTIVE' THEN COALESCE(published_at, CURRENT_TIMESTAMP(3)) ELSE published_at END
          WHERE id = ?`,
         [product.name, savedSlug, product.productType, product.status, product.shortDescription, product.description,
          product.brand, product.inspiredBy, product.productCode, product.audience, JSON.stringify(product.fragranceNotes), JSON.stringify(product.scentProfile), product.featured,
-         product.seoTitle, product.seoDescription, product.status, productId],
+         product.showConcentration, product.concentrationPercentage, product.seoTitle, product.seoDescription, product.status, productId],
         connection,
       );
 

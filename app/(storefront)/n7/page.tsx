@@ -17,7 +17,7 @@ export default async function N7Page() {
 
   return (
     <>
-      <ProductHero content={collection} design={design} />
+      <ProductHero content={collection} design={design} variant="n7" />
       <CollectionCatalog collection={collection} design={design} />
     </>
   );

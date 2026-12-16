@@ -85,6 +85,10 @@ export default function ProductForm({ product, categories, collections, action, 
   const [shortDescription, setShortDescription] = useState(product?.short_description ?? "");
   const [inspiredBy, setInspiredBy] = useState(product?.inspired_by ?? "");
   const [productCode, setProductCode] = useState(product?.product_code ?? "");
+  const [showConcentration, setShowConcentration] = useState(Boolean(product?.show_concentration));
+  const [concentrationPercentage, setConcentrationPercentage] = useState(
+    product?.concentration_percentage == null ? "" : String(Number(product.concentration_percentage)),
+  );
   const [seoTitle, setSeoTitle] = useState(product?.seo_title ?? "");
   const [seoDescription, setSeoDescription] = useState(product?.seo_description ?? "");
   const selectedCategories = product?.category_ids?.split(",").filter(Boolean) ?? [];
@@ -151,6 +155,35 @@ export default function ProductForm({ product, categories, collections, action, 
                 </div>
               ) : null}
               <AdminToggle defaultChecked={Boolean(product?.featured)} description="Show this item in eligible featured-product areas." label="Featured product" name="featured" />
+              <AdminToggle
+                defaultChecked={showConcentration}
+                description="Display Extrait De Parfum on the product page."
+                label="Show concentration"
+                name="showConcentration"
+                onChange={setShowConcentration}
+              />
+              {showConcentration && (
+                <label className={cn(labelClass, "lg:col-start-2")}>
+                  Concentration percentage (optional)
+                  <span className="relative mt-2 block">
+                    <input
+                      name="concentrationPercentage"
+                      type="number"
+                      inputMode="decimal"
+                      min={0}
+                      max={100}
+                      step="0.01"
+                      placeholder="e.g. 35"
+                      value={concentrationPercentage}
+                      onChange={(event) => setConcentrationPercentage(event.target.value)}
+                      className={cn(inputClass, "mt-0 min-h-11 pr-10 motion-reduce:transition-none")}
+                      aria-invalid={Boolean(state.fieldErrors?.concentrationPercentage)}
+                    />
+                    <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-zinc-600">%</span>
+                  </span>
+                  <FieldError name="concentrationPercentage" state={state} />
+                </label>
+              )}
             </div>
           </section>
 

@@ -63,6 +63,10 @@ async function run() {
     await rejectsChange("DELETE FROM site_settings WHERE setting_key = 'meta.configuration'", withMeta);
     await rejectsChange("INSERT INTO site_settings (setting_key, setting_group, value_json) VALUES ('unexpected', 'test', '{}')", withMeta);
     await setup.query("INSERT INTO products (name, slug, status, product_code) VALUES ('Coded product', 'release-coded-fixture', 'ACTIVE', '253')");
+    await setup.query("INSERT INTO collections (name, slug, status) VALUES ('Recreations', 'recreations', 'ACTIVE')");
+    await setup.query(`INSERT INTO product_collections (product_id, collection_id)
+      SELECT p.id, c.id FROM products p JOIN collections c ON c.slug = 'recreations'
+      WHERE p.slug = 'release-coded-fixture'`);
     await setup.query(`INSERT INTO orders (order_number, customer_name, customer_email, subtotal_pence, total_pence)
       VALUES ('RELEASE-FIXTURE', 'Release fixture', 'release@example.invalid', 13600, 13600)`);
     await setup.query(`INSERT INTO order_items (order_id, product_id, product_name, variant_title, sku, product_code, unit_price_pence, quantity, line_total_pence)
@@ -121,6 +125,16 @@ async function run() {
         assert.deepEqual(emails.filter(row => [customerEmailId, teamEmailId, resendEmailId].includes(row.id)).map(row => [row.order_id, row.order_email_kind]), [[releaseOrderId, "confirmation"], [releaseOrderId, "team"], [releaseOrderId, "confirmation"]]); checks++;
         assert.equal(emails.find(row => row.id === unrelatedEmailId)?.order_id, null); checks++;
         assert.ok(emails.every(row => row.updated_at === "2020-01-02 00:00:00.000")); checks++;
+      } else if (name.startsWith("045")) {
+        const beforeConcentration = await snapshotReleaseData(db);
+        await applyMigration(name);
+        await verifyReleaseData(db, beforeConcentration); checks++;
+        const [products] = await setup.query<mysql.RowDataPacket[]>(`SELECT slug, show_concentration, concentration_percentage
+          FROM products WHERE slug IN ('release-coded-fixture', 'release-fixture') ORDER BY slug`);
+        assert.deepEqual(products.map(row => [row.slug, row.show_concentration, row.concentration_percentage]), [
+          ["release-coded-fixture", 1, null],
+          ["release-fixture", 0, null],
+        ]); checks++;
       } else await applyMigration(name);
     }
     await verifyReleaseData(db, beforeCleanup); checks++;
