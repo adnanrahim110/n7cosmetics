@@ -33,7 +33,7 @@ export default function CatalogStatusActionButton({
     return (
       <AdminConfirmButton
         aria-label={`${details.label} ${name}`}
-        className="rounded-md p-2 text-zinc-500 hover:bg-red-50 hover:text-red-600"
+        className="grid size-11 place-items-center rounded-md p-2 text-zinc-600 focus-visible:outline-2 focus-visible:outline-offset-2 hover:bg-red-50 hover:text-red-600"
         confirmationTitle={`${details.label} item?`}
         confirmationDescription={`${details.label} “${name}”? It will be removed from the storefront but retained in admin.`}
         confirmLabel={details.label}
@@ -47,7 +47,7 @@ export default function CatalogStatusActionButton({
   return (
     <button
       aria-label={`${details.label} ${name}`}
-      className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-emerald-700"
+      className="grid size-11 place-items-center rounded-md p-2 text-zinc-600 focus-visible:outline-2 focus-visible:outline-offset-2 hover:bg-zinc-100 hover:text-emerald-700"
       title={details.title}
       type="submit"
     >

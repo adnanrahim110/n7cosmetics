@@ -1,7 +1,7 @@
 import BundleHero from "@/components/collections/BundleHero";
 import CollectionCatalog from "@/components/collections/CollectionCatalog";
 import { collectionDesigns } from "@/components/collections/collection-config";
-import { getCollectionPage } from "@/lib/commerce/collections";
+import { getBundlePage } from "@/lib/commerce/collections";
 import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({
@@ -11,8 +11,8 @@ export const metadata = pageMetadata({
 });
 
 export default async function BundlesPage() {
-  const collection = await getCollectionPage("bundles");
-  const design = collectionDesigns[collection.slug];
+  const collection = await getBundlePage();
+  const design = collectionDesigns.bundles;
 
   return (
     <>

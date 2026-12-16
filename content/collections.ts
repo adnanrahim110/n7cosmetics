@@ -1,12 +1,6 @@
 import type { ProductCardDetails } from "@/lib/commerce/product-card";
 
-export type CollectionSlug =
-  | "n7"
-  | "yusuf-bhai-originals"
-  | "premium-collection"
-  | "recreations"
-  | "sale"
-  | "bundles";
+export type CollectionTemplate = "standard" | "n7" | "yusuf-bhai-originals" | "premium-collection" | "recreations";
 
 export interface CollectionProduct extends Partial<ProductCardDetails> {
   id?: string;
@@ -27,7 +21,7 @@ export interface CollectionProduct extends Partial<ProductCardDetails> {
 }
 
 export interface CollectionPageContent {
-  slug: CollectionSlug;
+  slug: string;
   eyebrow: string;
   title: { lead: string; accent: string };
   intro: string;
@@ -58,7 +52,7 @@ const catalogImage = (file: string): string => {
 };
 
 export const collectionPages: Record<
-  "n7" | "originals" | "premium" | "recreations" | "sale" | "bundles",
+  "n7" | "originals" | "premium" | "recreations" | "bundles",
   CollectionPageContent
 > = {
   n7: {
@@ -219,19 +213,5 @@ export const collectionPages: Record<
       { name: "X Masculine", category: "Recreations", price: 45, rating: 5, image: catalogImage("2025-02-Group-105996.webp") },
       { name: "L’immensite", category: "Louis Vuittion", price: 40, rating: 5, image: catalogImage("2025-02-Group-105879.webp") },
     ],
-  },
-  sale: {
-    slug: "sale",
-    eyebrow: "Limited prices / While available",
-    title: { lead: "The Seasonal", accent: "Edit" },
-    intro: "A changing selection of fragrances and sets offered at a considered price for a limited time. Availability is intentionally finite, and the edit changes as pieces sell through.",
-    statement: "Exceptional fragrance. A rare opportunity.",
-    credit: "A limited edit by N7 Cosmetics",
-    highlights: [
-      "Limited-time pricing",
-      "While stocks last",
-      "Secure UK delivery",
-    ],
-    products: [],
   },
 };

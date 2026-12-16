@@ -20,6 +20,10 @@ test("saved destinations resolve to readable selector values", () => {
     kind: "page",
     description: "Collection page",
   });
+  assert.equal(destinationFromHref("/summer-scents", "Summer fragrances").label, "Summer fragrances");
+  assert.equal(destinationFromHref("/summer-scents").description, "Collection page");
+  assert.equal(destinationFromHref("/summer-scents/floral").description, "Category page");
+  assert.equal(destinationFromHref("/sale").description, "Sale dropdown");
   assert.equal(destinationFromHref("/products/devoir-elixer").label, "Devoir Elixer");
   assert.equal(destinationFromHref("/products/devoir-elixer").kind, "product");
   assert.equal(destinationFromHref("/recreations/floral").kind, "page");

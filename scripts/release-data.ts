@@ -3,16 +3,19 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, readdir, writeFile } from "node:fs/promises";
 import mysql, { type Connection, type RowDataPacket } from "mysql2";
+import { categoryMigration, categoryReleaseProjection, collectionMigration, collectionReleaseProjection } from "./collection-release";
 import { getDatabaseConfig } from "../lib/env";
 
 interface Fingerprint { columns: string[]; count: number; digest: string }
 interface Snapshot {
   tables: Record<string, Fingerprint>;
   shipping: RowDataPacket[] | null;
+  categoryPositions?: Fingerprint;
+  dynamicCollections?: Record<string, Fingerprint>;
   orderProductCodeCleanup?: Fingerprint;
   googleMerchantReview?: { lastAuditId: string };
 }
-interface FingerprintOptions { excludeSettings?: readonly string[]; cleanProductCodes?: boolean; maximumId?: string }
+interface FingerprintOptions { project?: (table: string, row: RowDataPacket) => RowDataPacket | null; excludeSettings?: readonly string[]; cleanProductCodes?: boolean; maximumId?: string }
 const productCodeMigration = "030_remove_order_product_code_fallbacks.sql";
 const googleMerchantReviewMigration = "038_google_merchant_reviewed_catalog.sql";
 const identifier = (value: string) => `\`${value.replaceAll("`", "``")}\``;
@@ -38,7 +41,9 @@ export async function fingerprintReleaseTable(db: Connection, table: string, col
     `SELECT ${selection} FROM ${identifier(table)}${cleanProductCodes ? " oi LEFT JOIN products p ON p.id = oi.product_id" : ""}${conditions.length ? ` WHERE ${conditions.join(" AND ")}` : ""}`,
     values,
   ).stream();
-  for await (const row of stream) {
+  for await (const original of stream) {
+    const row = options.project ? options.project(table, original) : original;
+    if (row === null) continue;
     sum = (sum + BigInt(`0x${createHash("sha256").update(JSON.stringify(row)).digest("hex")}`)) % modulus;
     count++;
   }
@@ -67,12 +72,32 @@ export async function snapshotReleaseData(db: Connection): Promise<Snapshot> {
       snapshot.googleMerchantReview = { lastAuditId: String(rows[0].last_id) };
     }
   }
+  if (snapshot.tables.collections && !await migrationApplied(db, collectionMigration)) {
+    const project = await collectionReleaseProjection(db);
+    snapshot.dynamicCollections = {};
+    for (const table of ["collections", "page_sections", "product_collections", "discount_collections"]) {
+      const expected = await fingerprintReleaseTable(db, table, snapshot.tables[table].columns, { project });
+      if (table === "collections") expected.columns = [...expected.columns, "storefront_template"];
+      snapshot.dynamicCollections[table] = expected;
+    }
+  }
+  if (snapshot.tables.categories?.columns.includes("collection_id") && !await migrationApplied(db, categoryMigration)) {
+    snapshot.categoryPositions = await fingerprintReleaseTable(db, "categories", snapshot.tables.categories.columns, {
+      project: await categoryReleaseProjection(db),
+    });
+  }
   if (migratingShipping) [snapshot.shipping] = await db.promise().query<RowDataPacket[]>("SELECT * FROM shipping_methods ORDER BY id");
   return snapshot;
 }
 
 export async function verifyReleaseData(db: Connection, snapshot: Snapshot) {
-  for (const [table, before] of Object.entries(snapshot.tables)) {
+  const migrated = snapshot.dynamicCollections && await migrationApplied(db, collectionMigration)
+    ? { ...snapshot.dynamicCollections } : {};
+  if (snapshot.categoryPositions && await migrationApplied(db, categoryMigration)) {
+    migrated.categories = snapshot.categoryPositions;
+  }
+  for (const [table, original] of Object.entries(snapshot.tables)) {
+    const before = migrated[table] ?? original;
     let after = await fingerprintReleaseTable(db, table, before.columns);
     let expected = before;
     if (table === "order_items" && snapshot.orderProductCodeCleanup && await migrationApplied(db, productCodeMigration)) {

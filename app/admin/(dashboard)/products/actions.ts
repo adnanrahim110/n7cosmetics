@@ -3,10 +3,12 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { z } from "zod";
-import { editableProductStatuses, requiresLaunchStock, type ProductStatus } from "@/lib/commerce/product-status";
-import { scentProfileSchema, scentProfileFormInput } from "@/lib/commerce/scent-profile";
-import { formCheckbox, formString, formStringList, isDatabaseId, nullableFormString, poundsToPence, slugify } from "@/lib/admin/form";
+import { requiresLaunchStock, type ProductStatus } from "@/lib/commerce/product-status";
+import { isDatabaseId, slugify } from "@/lib/admin/form";
+import { fieldError, validationErrors, type CatalogFormState } from "@/lib/admin/catalog-form";
+import {
+  launchStockMessage, parseProductForm, primaryImageMessage, productMediaLimit, recreationFieldsSchema, type ParsedProduct,
+} from "@/lib/admin/product-form";
 import { cleanupUnreferencedMediaUrls, MediaUploadError, mergeMediaSubmission, removeStoredMediaFiles, storeMediaFiles, submittedMediaFiles, type StoredMediaAsset } from "@/lib/admin/media";
 import { productListReturnToWithToast } from "@/lib/admin/product-navigation";
 import { getGlobalLowStockThreshold } from "@/lib/admin/product-defaults";
@@ -18,52 +20,6 @@ import { requireAdministrator } from "@/lib/auth/session";
 import { executeMutation, selectOne, selectRows } from "@/lib/db/query";
 import { withTransaction } from "@/lib/db/transaction";
 import { deleteProductRecord, ProductDeletionError, type DeleteProductResult } from "@/lib/admin/product-deletion";
-
-const noteListSchema = z.array(z.string().min(1).max(100)).max(20);
-const productInputSchema = z.object({
-  name: z.string().min(2).max(190),
-  productType: z.literal("STANDARD"),
-  status: z.enum(editableProductStatuses),
-  shortDescription: z.string().max(500).nullable(),
-  description: z.string().max(30000).nullable(),
-  brand: z.string().max(150).nullable(),
-  inspiredBy: z.string().max(190).nullable(),
-  productCode: z.string().max(100).nullable(),
-  showConcentration: z.boolean(),
-  concentrationPercentage: z.string()
-    .regex(/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/, "Enter a percentage with up to two decimal places.")
-    .transform(Number)
-    .pipe(z.number().max(100, "Enter a percentage between 0 and 100."))
-    .nullable(),
-  audience: z.enum(["MEN", "WOMEN", "UNISEX", "UNSPECIFIED"]),
-  fragranceNotes: z.object({ top: noteListSchema, heart: noteListSchema, base: noteListSchema }),
-  scentProfile: scentProfileSchema,
-  featured: z.boolean(),
-  seoTitle: z.string().max(70).nullable(),
-  seoDescription: z.string().max(160).nullable(),
-  sizeLabel: z.string().min(1).max(150),
-  pricePence: z.number().int().nonnegative(),
-  compareAtPricePence: z.number().int().nonnegative().nullable(),
-  costPence: z.number().int().nonnegative().nullable(),
-  stockOnHand: z.number().int().min(0).max(1000000),
-  weightGrams: z.number().int().positive().nullable(),
-  categoryIds: z.array(z.string().regex(/^[1-9]\d*$/)).max(100),
-  collectionIds: z.array(z.string().regex(/^[1-9]\d*$/)).max(100),
-}).superRefine((product, context) => {
-  if (product.compareAtPricePence !== null && product.compareAtPricePence <= product.pricePence) {
-    context.addIssue({ code: "custom", path: ["compareAtPricePence"], message: "Compare-at price must be higher than the selling price." });
-  }
-});
-
-const recreationFieldsSchema = z.object({
-  inspiredBy: z.string().min(1, "Inspired by is required.").max(190),
-  productCode: z.string().min(1, "Product code is required.").max(100),
-});
-
-export interface ProductActionState {
-  error?: string;
-  fieldErrors?: Record<string, string[]>;
-}
 
 interface ExistingProductRow extends RowDataPacket {
   status: ProductStatus;
@@ -88,67 +44,20 @@ interface RecreationCollectionRow extends RowDataPacket {
   id: string;
 }
 
-function parseOptionalMoney(value: string): number | null | undefined {
-  if (!value) return null;
-  return poundsToPence(value) ?? undefined;
-}
-
-function parseNoteList(value: string): string[] {
-  return value.split(/[,\n]/).map((note) => note.trim()).filter(Boolean);
-}
-
-function parseProductForm(formData: FormData) {
-  const pricePence = poundsToPence(formString(formData, "price"));
-  const status = formString(formData, "status");
-  const stock = formString(formData, "stockOnHand");
-  const showConcentration = formCheckbox(formData, "showConcentration");
-  const weight = formString(formData, "weightGrams");
-  return productInputSchema.safeParse({
-    name: formString(formData, "name"),
-    productType: formString(formData, "productType"),
-    status,
-    shortDescription: nullableFormString(formData, "shortDescription"),
-    description: nullableFormString(formData, "description"),
-    brand: nullableFormString(formData, "brand"),
-    inspiredBy: nullableFormString(formData, "inspiredBy"),
-    productCode: nullableFormString(formData, "productCode"),
-    showConcentration,
-    concentrationPercentage: showConcentration ? nullableFormString(formData, "concentrationPercentage") : null,
-    audience: formString(formData, "audience"),
-    fragranceNotes: {
-      top: parseNoteList(formString(formData, "topNotes")),
-      heart: parseNoteList(formString(formData, "heartNotes")),
-      base: parseNoteList(formString(formData, "baseNotes")),
-    },
-    featured: formCheckbox(formData, "featured"),
-    scentProfile: scentProfileFormInput(formData),
-    seoTitle: nullableFormString(formData, "seoTitle"),
-    seoDescription: nullableFormString(formData, "seoDescription"),
-    sizeLabel: formString(formData, "sizeLabel"),
-    pricePence,
-    compareAtPricePence: parseOptionalMoney(formString(formData, "compareAtPrice")),
-    costPence: parseOptionalMoney(formString(formData, "cost")),
-    stockOnHand: status === "COMING_SOON" ? 0 : stock ? Number(stock) : undefined,
-    weightGrams: weight ? Number(weight) : null,
-    categoryIds: formStringList(formData, "categoryIds"),
-    collectionIds: formStringList(formData, "collectionIds"),
-  });
-}
-
 async function hasRecreationsCollection(collectionIds: string[]): Promise<boolean> {
   if (!collectionIds.length) return false;
   const placeholders = collectionIds.map(() => "?").join(", ");
   const recreation = await selectOne<RecreationCollectionRow>(
     `SELECT CAST(id AS CHAR) AS id
      FROM collections
-     WHERE slug = 'recreations' AND id IN (${placeholders})
+     WHERE storefront_template = 'recreations' AND id IN (${placeholders})
      LIMIT 1`,
     collectionIds,
   );
   return Boolean(recreation);
 }
 
-async function applyCollectionFieldRules(product: z.infer<typeof productInputSchema>) {
+async function applyCollectionFieldRules(product: ParsedProduct) {
   const isRecreationsProduct = await hasRecreationsCollection(product.collectionIds);
   if (!isRecreationsProduct) return { success: true as const, data: { ...product, inspiredBy: null, productCode: null } };
 
@@ -157,18 +66,18 @@ async function applyCollectionFieldRules(product: z.infer<typeof productInputSch
   return { success: true as const, data: { ...product, ...recreationFields.data } };
 }
 
-function validationState(error: z.ZodError): ProductActionState {
-  return { error: "Review the highlighted product details and try again.", fieldErrors: error.flatten().fieldErrors };
+class ProductMediaError extends Error {
+  constructor(readonly field: string, message: string) { super(message); }
 }
 
 class LaunchStockError extends Error {}
 
-function databaseErrorState(error: unknown): ProductActionState {
-  if (error instanceof LaunchStockError) return { error: error.message, fieldErrors: { stockOnHand: [error.message] } };
-  if (error instanceof CategoryAssignmentError) return { error: error.message, fieldErrors: { categoryIds: [error.message] } };
-  if (error instanceof MediaUploadError) return { error: error.message };
+function databaseErrorState(error: unknown): CatalogFormState {
+  if (error instanceof LaunchStockError) return fieldError("stockOnHand", error.message);
+  if (error instanceof CategoryAssignmentError) return fieldError("categoryIds", error.message);
+  if (error instanceof ProductMediaError) return fieldError(error.field, error.message);
   if (typeof error === "object" && error && "code" in error && error.code === "ER_DUP_ENTRY") {
-    return { error: "A product with the same details already exists. Change the product name and try again." };
+    return fieldError("name", "A product with those details already exists. Try a different name.");
   }
   console.error("Unable to save product", error);
   return { error: "The product could not be saved. Your previous product information is unchanged, so please try again." };
@@ -190,13 +99,32 @@ async function uniqueProductSlug(name: string, connection: PoolConnection, ignor
   throw new Error("Could not generate a unique product URL.");
 }
 
-function allSubmittedFiles(formData: FormData): File[] {
-  return ["primaryMedia", "galleryMedia", "videoMedia"].flatMap((field) => submittedMediaFiles(formData, field));
-}
-
-function fileLimitState(formData: FormData): ProductActionState | null {
-  const total = allSubmittedFiles(formData).reduce((sum, file) => sum + file.size, 0);
-  return total > 300 * 1024 * 1024 ? { error: "The selected media exceeds the 300 MB limit for one save." } : null;
+async function saveProductMedia(
+  form: FormData, product: ParsedProduct, uploadedBy: string, connection: PoolConnection, written: StoredMediaAsset[],
+  primaryAllowed = new Set<string>(), galleryAllowed = new Set<string>(), videoAllowed = new Set<string>(),
+) {
+  async function save(field: string, maximumFiles: number, allowed: ReadonlySet<string>) {
+    const video = field === "videoMedia";
+    try {
+      const stored = await storeMediaFiles(submittedMediaFiles(form, field), {
+        uploadedBy, connection, maximumFiles, expectedType: video ? "video" : "image",
+        folder: video ? "products/videos" : "products/images",
+        altTexts: field === "primaryMedia" ? [`${product.name} product image`] : undefined,
+      });
+      written.push(...stored);
+      const urls = mergeMediaSubmission(form, field, stored, allowed);
+      if (urls.length > maximumFiles) throw new MediaUploadError(`Choose up to ${maximumFiles} files.`);
+      return urls;
+    } catch (error) {
+      if (error instanceof MediaUploadError) throw new ProductMediaError(field, error.message);
+      throw error;
+    }
+  }
+  const primaryUrls = await save("primaryMedia", 1, primaryAllowed);
+  if (product.status !== "DRAFT" && primaryUrls.length !== 1) throw new ProductMediaError("primaryMedia", primaryImageMessage);
+  const galleryUrls = await save("galleryMedia", 12, galleryAllowed);
+  const videoUrls = await save("videoMedia", 6, videoAllowed);
+  return { primaryUrls, galleryUrls, videoUrls };
 }
 
 async function auditProduct(administratorId: string, action: string, productId: string, summary: string, connection?: PoolConnection): Promise<void> {
@@ -204,14 +132,14 @@ async function auditProduct(administratorId: string, action: string, productId: 
   await writeAuditLog({ administratorId, action, entityType: "product", entityId: productId, summary, ipAddress: metadata.ipAddress }, connection);
 }
 
-export async function createProductAction(returnTo: string, _previousState: ProductActionState, formData: FormData): Promise<ProductActionState> {
+export async function createProductAction(returnTo: string, _previousState: CatalogFormState, formData: FormData): Promise<CatalogFormState> {
   const administrator = await requireAdministrator(["OWNER", "MANAGER"]);
   const parsed = parseProductForm(formData);
-  if (!parsed.success) return validationState(parsed.error);
-  const limitError = fileLimitState(formData);
-  if (limitError) return limitError;
+  if (!parsed.success) return { fieldErrors: validationErrors(parsed.error) };
+  const limitError = productMediaLimit(formData);
+  if (limitError) return { fieldErrors: limitError };
   const checked = await applyCollectionFieldRules(parsed.data);
-  if (!checked.success) return validationState(checked.error);
+  if (!checked.success) return { fieldErrors: validationErrors(checked.error) };
   const product = checked.data;
   const writtenAssets: StoredMediaAsset[] = [];
   let productId = "";
@@ -221,18 +149,9 @@ export async function createProductAction(returnTo: string, _previousState: Prod
       await validateCategoryAssignments(product.categoryIds, product.collectionIds, connection);
       const slug = await uniqueProductSlug(product.name, connection);
       const lowStockThreshold = await getGlobalLowStockThreshold(connection);
-      const primaryStored = await storeMediaFiles(submittedMediaFiles(formData, "primaryMedia"), { uploadedBy: administrator.id, connection, expectedType: "image", folder: "products/images", altTexts: [`${product.name} product image`], maximumFiles: 1 });
-      writtenAssets.push(...primaryStored);
-      const galleryStored = await storeMediaFiles(submittedMediaFiles(formData, "galleryMedia"), { uploadedBy: administrator.id, connection, expectedType: "image", folder: "products/images", maximumFiles: 12 });
-      writtenAssets.push(...galleryStored);
-      const videoStored = await storeMediaFiles(submittedMediaFiles(formData, "videoMedia"), { uploadedBy: administrator.id, connection, expectedType: "video", folder: "products/videos", maximumFiles: 6 });
-      writtenAssets.push(...videoStored);
-
-      const primaryUrls = mergeMediaSubmission(formData, "primaryMedia", primaryStored, new Set());
-      const galleryUrls = mergeMediaSubmission(formData, "galleryMedia", galleryStored, new Set());
-      const videoUrls = mergeMediaSubmission(formData, "videoMedia", videoStored, new Set());
-      if (primaryUrls.length > 1 || galleryUrls.length > 12 || videoUrls.length > 6) throw new MediaUploadError("Too many files were submitted.");
-      if (product.status !== "DRAFT" && primaryUrls.length !== 1) throw new MediaUploadError("A visible product requires a primary product image.");
+      const { primaryUrls, galleryUrls, videoUrls } = await saveProductMedia(
+        formData, product, administrator.id, connection, writtenAssets,
+      );
 
       const created = await executeMutation(
         `INSERT INTO products
@@ -280,15 +199,15 @@ export async function createProductAction(returnTo: string, _previousState: Prod
   redirect(productListReturnToWithToast(returnTo, "product-created"));
 }
 
-export async function updateProductAction(productId: string, returnTo: string, _previousState: ProductActionState, formData: FormData): Promise<ProductActionState> {
+export async function updateProductAction(productId: string, returnTo: string, _previousState: CatalogFormState, formData: FormData): Promise<CatalogFormState> {
   const administrator = await requireAdministrator(["OWNER", "MANAGER"]);
   if (!isDatabaseId(productId)) return { error: "This product can no longer be edited. Return to the product list and try again." };
   const parsed = parseProductForm(formData);
-  if (!parsed.success) return validationState(parsed.error);
-  const limitError = fileLimitState(formData);
-  if (limitError) return limitError;
+  if (!parsed.success) return { fieldErrors: validationErrors(parsed.error) };
+  const limitError = productMediaLimit(formData);
+  if (limitError) return { fieldErrors: limitError };
   const checked = await applyCollectionFieldRules(parsed.data);
-  if (!checked.success) return validationState(checked.error);
+  if (!checked.success) return { fieldErrors: validationErrors(checked.error) };
   const product = checked.data;
   const writtenAssets: StoredMediaAsset[] = [];
   let removedUrls: string[] = [];
@@ -299,7 +218,7 @@ export async function updateProductAction(productId: string, returnTo: string, _
       const existing = await selectOne<ExistingProductRow>("SELECT CAST(id AS CHAR) AS id, name, slug, status FROM products WHERE id = ? AND product_type = 'STANDARD' FOR UPDATE", [productId], connection);
       if (!existing) throw new Error("Product not found.");
       if (requiresLaunchStock(existing.status, product.status) && product.stockOnHand < 1) {
-        throw new LaunchStockError("Enter at least 1 unit of stock to make this product active.");
+        throw new LaunchStockError(launchStockMessage);
       }
       await validateCategoryAssignments(product.categoryIds, product.collectionIds, connection);
       savedSlug = existing.name === product.name ? existing.slug : await uniqueProductSlug(product.name, connection, productId);
@@ -314,18 +233,9 @@ export async function updateProductAction(productId: string, returnTo: string, _
       const galleryAllowed = new Set(existingImages.slice(1).map((row) => row.url));
       const videoAllowed = new Set(existingVideos.map((row) => row.url));
 
-      const primaryStored = await storeMediaFiles(submittedMediaFiles(formData, "primaryMedia"), { uploadedBy: administrator.id, connection, expectedType: "image", folder: "products/images", altTexts: [`${product.name} product image`], maximumFiles: 1 });
-      writtenAssets.push(...primaryStored);
-      const galleryStored = await storeMediaFiles(submittedMediaFiles(formData, "galleryMedia"), { uploadedBy: administrator.id, connection, expectedType: "image", folder: "products/images", maximumFiles: 12 });
-      writtenAssets.push(...galleryStored);
-      const videoStored = await storeMediaFiles(submittedMediaFiles(formData, "videoMedia"), { uploadedBy: administrator.id, connection, expectedType: "video", folder: "products/videos", maximumFiles: 6 });
-      writtenAssets.push(...videoStored);
-
-      const primaryUrls = mergeMediaSubmission(formData, "primaryMedia", primaryStored, primaryAllowed);
-      const galleryUrls = mergeMediaSubmission(formData, "galleryMedia", galleryStored, galleryAllowed);
-      const videoUrls = mergeMediaSubmission(formData, "videoMedia", videoStored, videoAllowed);
-      if (primaryUrls.length > 1 || galleryUrls.length > 12 || videoUrls.length > 6) throw new MediaUploadError("Too many files were submitted.");
-      if (product.status !== "DRAFT" && primaryUrls.length !== 1) throw new MediaUploadError("A visible product requires a primary product image.");
+      const { primaryUrls, galleryUrls, videoUrls } = await saveProductMedia(
+        formData, product, administrator.id, connection, writtenAssets, primaryAllowed, galleryAllowed, videoAllowed,
+      );
       const finalUrls = new Set([...primaryUrls, ...galleryUrls, ...videoUrls]);
       removedUrls = [...existingImages, ...existingVideos].map((row) => row.url).filter((url) => !finalUrls.has(url));
 

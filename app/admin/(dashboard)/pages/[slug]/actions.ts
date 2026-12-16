@@ -12,6 +12,7 @@ import {
   type StoredMediaAsset,
 } from "@/lib/admin/media";
 import {
+  pageProductFilter,
   resolveStorefrontPageEditorTarget,
   type StorefrontPageEditorTarget,
 } from "@/lib/admin/storefront-page-editor";
@@ -36,21 +37,21 @@ const productIds = (maximum: number) =>
     .max(maximum)
     .transform((values) => [...new Set(values)]);
 
-const heroSchema = z.object({
+const heroSchema = (supportingText: typeof requiredText) => z.object({
   eyebrow: requiredText(160),
   titleLead: requiredText(160),
-  titleAccent: requiredText(160),
-  intro: requiredText(1600),
-  statement: requiredText(500),
-  highlights: z.array(requiredText(160)).length(3),
+  titleAccent: supportingText(160),
+  intro: supportingText(1600),
+  statement: supportingText(500),
+  highlights: z.array(supportingText(160)).length(3),
   productIds: productIds(3),
 });
 
-const detailSchema = z
+const detailSchema = (supportingText: typeof requiredText) => z
   .object({
     eyebrow: requiredText(160),
     title: requiredText(190),
-    description: requiredText(1000),
+    description: supportingText(1000),
     credit: requiredText(190),
     showComingSoon: z.boolean(),
     comingSoonEyebrow: optionalText(160),
@@ -95,17 +96,13 @@ async function validateVisibleProductIds(
   target: StorefrontPageEditorTarget,
 ): Promise<boolean> {
   if (!ids.length) return true;
+  const filter = pageProductFilter(target);
   const placeholders = ids.map(() => "?").join(", ");
   const rows = await selectRows<VisibleProductRow>(
     `SELECT CAST(p.id AS CHAR) AS id FROM products p
      WHERE ${visibleProductSql} AND p.id IN (${placeholders})
-       ${target.saleId ? "AND EXISTS (SELECT 1 FROM sale_products sp WHERE sp.product_id = p.id AND sp.sale_id = ?)" : ""}
-       ${target.categoryId ? "AND EXISTS (SELECT 1 FROM product_categories pc INNER JOIN categories c ON c.id = pc.category_id INNER JOIN product_collections pcl ON pcl.product_id = pc.product_id AND pcl.collection_id = c.collection_id WHERE pc.product_id = p.id AND c.id = ?)" : ""}`,
-    target.saleId
-      ? [...ids, target.saleId]
-      : target.categoryId
-        ? [...ids, target.categoryId]
-        : ids,
+       ${filter.condition}`,
+    [...ids, ...filter.values],
   );
   const found = new Set(rows.map((row) => row.id));
   return ids.every((id) => found.has(id));
@@ -182,7 +179,7 @@ export async function saveStorefrontPageHeroAction(
   const administrator = await requireAdministrator(["OWNER", "MANAGER"]);
   const target = await resolveStorefrontPageEditorTarget(slugValue);
   if (!target) redirect("/admin/pages");
-  const parsed = heroSchema.safeParse({
+  const parsed = heroSchema(target.kind === "collection" ? optionalText : requiredText).safeParse({
     eyebrow: formString(formData, "eyebrow"),
     titleLead: formString(formData, "titleLead"),
     titleAccent: formString(formData, "titleAccent"),
@@ -221,7 +218,7 @@ export async function saveStorefrontPageDetailAction(
   const administrator = await requireAdministrator(["OWNER", "MANAGER"]);
   const target = await resolveStorefrontPageEditorTarget(slugValue);
   if (!target) redirect("/admin/pages");
-  const parsed = detailSchema.safeParse({
+  const parsed = detailSchema(target.kind === "collection" ? optionalText : requiredText).safeParse({
     eyebrow: formString(formData, "eyebrow"),
     title: formString(formData, "title"),
     description: formString(formData, "description"),

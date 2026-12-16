@@ -1,14 +1,4 @@
-import type { CollectionPageContent, CollectionSlug } from "../../content/collections";
-
-export const editableStorefrontPageSlugs = [
-  "n7",
-  "recreations",
-  "yusuf-bhai-originals",
-  "premium-collection",
-  "bundles",
-] as const;
-
-export type EditableStorefrontPageSlug = (typeof editableStorefrontPageSlugs)[number];
+import type { CollectionPageContent } from "../../content/collections";
 
 export interface StorefrontPageHeroContent {
   eyebrow: string;
@@ -40,52 +30,28 @@ export interface StorefrontPageConfiguration {
   detail: StorefrontPageDetailContent;
 }
 
-interface StorefrontPageDefinition {
-  name: string;
-  shortName: string;
-  description: string;
-  path: `/${EditableStorefrontPageSlug}`;
+export const bundlePageKey = "collection-page:bundles";
+
+export function storefrontCollectionDatabaseKey(id: string): string {
+  return `collection:${id}`;
 }
 
-export const storefrontPageDefinitions: Record<EditableStorefrontPageSlug, StorefrontPageDefinition> = {
-  n7: {
-    name: "N7 Collection",
-    shortName: "N7",
-    description: "The signature N7 Cosmetics edit, curated around presence, individuality, and lasting character.",
-    path: "/n7",
-  },
-  recreations: {
-    name: "Recreations",
-    shortName: "Recreations",
-    description: "The complete library of independent interpretations and familiar scent profiles.",
-    path: "/recreations",
-  },
-  "yusuf-bhai-originals": {
-    name: "Yusuf Bhai Originals",
-    shortName: "Originals",
-    description: "Original Yusuf Bhai compositions across the house’s signature fragrance families.",
-    path: "/yusuf-bhai-originals",
-  },
-  "premium-collection": {
-    name: "Premium Collection",
-    shortName: "Premium",
-    description: "A private edit of elevated fragrance profiles curated by N7 Cosmetics.",
-    path: "/premium-collection",
-  },
-  bundles: {
-    name: "Bundles",
-    shortName: "Bundles",
-    description: "Curated fragrance trios composed for different moments, moods, and occasions.",
-    path: "/bundles",
-  },
-};
-
-export function isEditableStorefrontPageSlug(value: string): value is EditableStorefrontPageSlug {
-  return (editableStorefrontPageSlugs as readonly string[]).includes(value);
-}
-
-export function storefrontPageDatabaseKey(slug: EditableStorefrontPageSlug): string {
-  return `collection-page:${slug}`;
+export function defaultCollectionPageConfiguration(name: string, description: string | null): StorefrontPageConfiguration {
+  const configuration = emptyStorefrontPageConfiguration();
+  return {
+    hero: {
+      ...configuration.hero,
+      eyebrow: "N7 Cosmetics",
+      title: { lead: name, accent: "" },
+      intro: description?.slice(0, 1600) ?? "",
+    },
+    detail: {
+      ...configuration.detail,
+      eyebrow: "Complete collection",
+      title: name,
+      credit: "N7 Cosmetics",
+    },
+  };
 }
 
 export function storefrontSaleDatabaseKey(saleId: string): string {
@@ -234,7 +200,7 @@ export function normalizeStorefrontPageDetail(value: unknown): StorefrontPageDet
 }
 
 export interface StorefrontCollectionPageContent extends CollectionPageContent {
-  slug: CollectionSlug;
+  collectionImage?: string | null;
   pageConfiguration: StorefrontPageConfiguration;
   heroProducts?: CollectionPageContent["products"];
   categories?: Array<{ id: string; name: string; href: string }>;

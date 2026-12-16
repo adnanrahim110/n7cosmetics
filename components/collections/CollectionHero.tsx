@@ -19,7 +19,7 @@ export type ProductHeroContent = Pick<
   "eyebrow" | "title" | "intro" | "products"
 > &
   Partial<Pick<CollectionPageContent, "statement" | "highlights">> &
-  Pick<StorefrontCollectionPageContent, "pageConfiguration" | "heroProducts">;
+  Pick<StorefrontCollectionPageContent, "pageConfiguration" | "heroProducts" | "collectionImage">;
 
 export interface ProductHeroDesign {
   accent: string;
@@ -157,7 +157,7 @@ export default function ProductHero({
             <Title
               as="h1"
               className={cn(
-                "mt-6 uppercase text-[#f7f0e8] max-sm:mt-3 max-sm:leading-[1.05]",
+                "mt-6 wrap-anywhere uppercase text-[#f7f0e8] max-sm:mt-3 max-sm:leading-[1.05]",
                 isN7
                   ? "max-sm:text-[clamp(1.75rem,7vw,2.125rem)] sm:text-[clamp(3rem,5vw,5.25rem)]"
                   : "max-sm:text-[clamp(1.875rem,7.5vw,2.25rem)]",
@@ -243,6 +243,11 @@ export default function ProductHero({
             </motion.div>
           </div>
 
+          {!featuredProduct && content.collectionImage ? (
+            <figure className="relative aspect-square max-h-120 w-full overflow-hidden border border-white/12">
+              <Image src={content.collectionImage} alt={heroContent.title.lead} fill priority sizes="(min-width: 1024px) 50vw, 100vw" className="object-contain" />
+            </figure>
+          ) : (
           <motion.figure
             initial={false}
             animate={{ opacity: 1, y: 0 }}
@@ -520,6 +525,7 @@ export default function ProductHero({
               </>
             )}
           </motion.figure>
+          )}
         </div>
       </div>
     </section>

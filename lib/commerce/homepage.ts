@@ -1,3 +1,5 @@
+import { listCollections } from "./collection-records";
+import { visibleNavigation } from "./collection-navigation";
 import { visibleProductSql } from "./product-status";
 import { homeContent } from "@/content/home";
 import { productsContent } from "@/content/products";
@@ -100,17 +102,24 @@ async function sectionRows(
   return new Map(rows.map((row) => [row.section_key, row.content_json]));
 }
 
-export async function getGlobalStorefrontContent(): Promise<{
+export async function getGlobalStorefrontContent(forEditor = false): Promise<{
+  activeCollectionSlugs: string[];
   header: HeaderContent;
   footer: FooterContent;
 }> {
-  const rows = await sectionRows("global");
+  const [rows, availableSales, collections] = await Promise.all([
+    sectionRows("global"), getAvailableSaleNavigationItems(), listCollections("all"),
+  ]);
+  const activeCollectionSlugs = collections.filter((row) => row.status === "ACTIVE").map((row) => row.slug);
   const header = merge(defaultHeaderContent, rows.get("header"));
   const footer = merge(defaultFooterContent, rows.get("footer"));
   header.navigation = Array.isArray(header.navigation)
     ? header.navigation
     : defaultHeaderContent.navigation;
-  const availableSales = await getAvailableSaleNavigationItems();
+  if (!forEditor) {
+    const hidden = new Set(collections.filter((row) => row.status !== "ACTIVE").map((row) => row.slug));
+    header.navigation = visibleNavigation(header.navigation, hidden);
+  }
   const availableByHref = new Map(
     availableSales.map((sale) => [sale.href, sale]),
   );
@@ -139,7 +148,7 @@ export async function getGlobalStorefrontContent(): Promise<{
   footer.legalLinks = Array.isArray(footer.legalLinks)
     ? footer.legalLinks
     : defaultFooterContent.legalLinks;
-  return { header, footer };
+  return { header, footer, activeCollectionSlugs };
 }
 
 export async function getHomepageConfiguration(): Promise<HomepageConfiguration> {
@@ -217,10 +226,10 @@ export async function getHomepageConfiguration(): Promise<HomepageConfiguration>
   ) {
     const [originals, recreations, weekly] = await Promise.all([
       selectRows<ProductIdRow>(
-        `SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.slug = 'yusuf-bhai-originals' AND ${visibleProductSql} ORDER BY p.id LIMIT 8`,
+        `SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.storefront_template = 'yusuf-bhai-originals' AND ${visibleProductSql} ORDER BY p.id LIMIT 8`,
       ),
       selectRows<ProductIdRow>(
-        `SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.slug = 'recreations' AND ${visibleProductSql} ORDER BY p.id LIMIT 10`,
+        `SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.storefront_template = 'recreations' AND ${visibleProductSql} ORDER BY p.id LIMIT 10`,
       ),
       selectRows<ProductIdRow>(
         `SELECT CAST(id AS CHAR) AS id FROM products p WHERE ${visibleProductSql} ORDER BY (name LIKE 'Devoir%') DESC, id LIMIT 1`,
@@ -317,7 +326,7 @@ export async function getHomepageStorefrontContent(): Promise<HomepageStorefront
     ? await selectRows<ProductIdRow & { is_recreation: number }>(
         `SELECT CAST(p.id AS CHAR) AS id,
        EXISTS (SELECT 1 FROM product_collections pc INNER JOIN collections c ON c.id = pc.collection_id
-         WHERE pc.product_id = p.id AND c.slug = 'recreations') AS is_recreation
+         WHERE pc.product_id = p.id AND c.storefront_template = 'recreations') AS is_recreation
      FROM order_items oi
      INNER JOIN orders o ON o.id = oi.order_id
      INNER JOIN products p ON p.id = oi.product_id AND p.status = 'ACTIVE' AND p.product_type = 'STANDARD'

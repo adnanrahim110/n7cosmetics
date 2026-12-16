@@ -63,7 +63,7 @@ async function run() {
     await rejectsChange("DELETE FROM site_settings WHERE setting_key = 'meta.configuration'", withMeta);
     await rejectsChange("INSERT INTO site_settings (setting_key, setting_group, value_json) VALUES ('unexpected', 'test', '{}')", withMeta);
     await setup.query("INSERT INTO products (name, slug, status, product_code) VALUES ('Coded product', 'release-coded-fixture', 'ACTIVE', '253')");
-    await setup.query("INSERT INTO collections (name, slug, status) VALUES ('Recreations', 'recreations', 'ACTIVE')");
+    await setup.query("INSERT INTO collections (name, slug, status) VALUES ('Recreations', 'recreations', 'ACTIVE'), ('Sale', 'sale', 'ACTIVE'), ('New collection', 'new-collection', 'DRAFT')");
     await setup.query(`INSERT INTO product_collections (product_id, collection_id)
       SELECT p.id, c.id FROM products p JOIN collections c ON c.slug = 'recreations'
       WHERE p.slug = 'release-coded-fixture'`);
@@ -96,6 +96,14 @@ async function run() {
     const teamEmailId = await emailFixture(`notification:new_order:order:${releaseOrderId}:confirmation:team`, "new-order-team");
     const resendEmailId = await emailFixture(`resend:${customerEmailId}:original-copy`, "order-confirmation");
     const unrelatedEmailId = await emailFixture("release:unrelated", "smtp-test");
+    await setup.query(`INSERT INTO product_collections (product_id, collection_id)
+      SELECT p.id, c.id FROM products p JOIN collections c ON c.slug = 'sale' WHERE p.slug = 'release-fixture'`);
+    await setup.query(`INSERT IGNORE INTO sale_products (product_id, sale_id)
+      SELECT p.id, s.id FROM products p JOIN sales s ON s.slug = 'buy-5-get-1-free' WHERE p.slug = 'release-fixture'`);
+    await setup.query(`INSERT INTO categories (collection_id, name, slug, sort_order)
+      SELECT id, 'First', 'first', 1 FROM collections WHERE slug IN ('recreations', 'new-collection')
+      UNION ALL SELECT id, 'Second', 'second', 1 FROM collections WHERE slug = 'recreations'
+      UNION ALL SELECT id, 'Third', 'third', 3 FROM collections WHERE slug = 'recreations'`);
     const beforeCleanup = JSON.parse(JSON.stringify(await snapshotReleaseData(db)));
     assert.ok(beforeCleanup.orderProductCodeCleanup);
     assert.ok(beforeCleanup.googleMerchantReview);
@@ -135,6 +143,28 @@ async function run() {
           ["release-coded-fixture", 1, null],
           ["release-fixture", 0, null],
         ]); checks++;
+      } else if (name.startsWith("046")) {
+        const beforeCollections = await snapshotReleaseData(db);
+        await applyMigration(name);
+        await verifyReleaseData(db, beforeCollections); checks++;
+        const [collections] = await setup.query<mysql.RowDataPacket[]>("SELECT slug, storefront_template, sort_order FROM collections");
+        assert.equal(collections.some(row => row.slug === "sale"), false);
+        assert.equal(collections.find(row => row.slug === "recreations")?.storefront_template, "recreations");
+        assert.equal(new Set(collections.map(row => row.sort_order)).size, collections.length);
+        await assert.rejects(setup.query("UPDATE collections SET sort_order=5 WHERE slug='recreations'"), { code: "ER_DUP_ENTRY" });
+        await rejectsChange("UPDATE collections SET name='Unexpected' WHERE slug='recreations'", beforeCollections);
+        await rejectsChange("UPDATE page_sections SET content_json='{}' WHERE page_key LIKE 'collection:%'", beforeCollections);
+        await rejectsChange("DELETE FROM sale_products", beforeCollections);
+        await rejectsChange("DELETE FROM sales", beforeCollections);
+      } else if (name.startsWith("047")) {
+        const beforeCategories = await snapshotReleaseData(db);
+        await applyMigration(name);
+        await verifyReleaseData(db, beforeCategories); checks++;
+        const [categories] = await setup.query<mysql.RowDataPacket[]>("SELECT slug, sort_order FROM categories ORDER BY slug");
+        assert.deepEqual(categories.map(row => [row.slug, row.sort_order]), [["first", 1], ["first", 1], ["second", 4], ["third", 3]]);
+        await assert.rejects(setup.query("UPDATE categories SET sort_order=1 WHERE slug='second'"), { code: "ER_DUP_ENTRY" });
+        await rejectsChange("UPDATE categories SET sort_order=6 WHERE slug='second'", beforeCategories);
+        await rejectsChange("UPDATE categories SET name='Unexpected' WHERE slug='first'", beforeCategories);
       } else await applyMigration(name);
     }
     await verifyReleaseData(db, beforeCleanup); checks++;

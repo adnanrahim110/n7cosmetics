@@ -21,7 +21,7 @@ async function readComponentIdentities(connection: PoolConnection): Promise<Merc
   const rows = await selectRows<IdentityProductRow>(`SELECT CAST(v.id AS CHAR) AS variant_id,
     p.product_type, p.brand, p.product_code,
     EXISTS (SELECT 1 FROM product_collections pc INNER JOIN collections collection ON collection.id = pc.collection_id
-      WHERE pc.product_id = p.id AND collection.slug = 'recreations') AS is_recreation
+      WHERE pc.product_id = p.id AND collection.storefront_template = 'recreations') AS is_recreation
     FROM product_variants v INNER JOIN products p ON p.id = v.product_id
     WHERE EXISTS (SELECT 1 FROM bundle_items bi INNER JOIN products bundle ON bundle.id = bi.bundle_product_id
       WHERE bi.component_variant_id = v.id AND bundle.status = 'ACTIVE')`, [], connection);

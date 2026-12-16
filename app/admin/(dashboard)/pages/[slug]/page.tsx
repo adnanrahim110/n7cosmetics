@@ -8,10 +8,9 @@ import Notice from "@/components/admin/Notice";
 import PageHeader from "@/components/admin/PageHeader";
 import StorefrontComingSoonEditor from "@/components/admin/StorefrontComingSoonEditor";
 import StorefrontPageSection from "@/components/admin/StorefrontPageSection";
-import { resolveStorefrontPageEditorTarget } from "@/lib/admin/storefront-page-editor";
-import { getStorefrontPageConfiguration, getStorefrontPageConfigurationByKey } from "@/lib/commerce/collections";
+import { pageProductFilter, resolveStorefrontPageEditorTarget } from "@/lib/admin/storefront-page-editor";
+import { getStorefrontPageConfigurationByKey } from "@/lib/commerce/collections";
 import { selectRows } from "@/lib/db/query";
-import { emptyStorefrontPageConfiguration, isEditableStorefrontPageSlug } from "@/lib/storefront-pages/config";
 import { saveStorefrontPageDetailAction, saveStorefrontPageHeroAction } from "./actions";
 
 interface ProductOptionRow extends RowDataPacket {
@@ -35,23 +34,18 @@ export default async function StorefrontPageEditor({
   const target = await resolveStorefrontPageEditorTarget(slug);
   if (!target) notFound();
 
+  const filter = pageProductFilter(target);
   const [configuration, products] = await Promise.all([
-    target.kind === "collection" && isEditableStorefrontPageSlug(slug)
-      ? getStorefrontPageConfiguration(slug)
-      : getStorefrontPageConfigurationByKey(
-          target.databaseKey,
-          target.defaultConfiguration ?? emptyStorefrontPageConfiguration(),
-        ),
+    getStorefrontPageConfigurationByKey(target.databaseKey, target.defaultConfiguration),
     selectRows<ProductOptionRow>(
       `SELECT CAST(p.id AS CHAR) AS id, p.name, v.sku,
          (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) AS image_url
        FROM products p
        LEFT JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1
        WHERE ${visibleProductSql}
-         ${target.saleId ? "AND EXISTS (SELECT 1 FROM sale_products sp WHERE sp.product_id = p.id AND sp.sale_id = ?)" : ""}
-         ${target.categoryId ? "AND EXISTS (SELECT 1 FROM product_categories pc INNER JOIN categories c ON c.id = pc.category_id INNER JOIN product_collections pcl ON pcl.product_id = pc.product_id AND pcl.collection_id = c.collection_id WHERE pc.product_id = p.id AND c.id = ?)" : ""}
+         ${filter.condition}
        ORDER BY p.name`,
-      target.saleId ? [target.saleId] : target.categoryId ? [target.categoryId] : [],
+      filter.values,
     ),
   ]);
   const productOptions: CustomSelectOption[] = products.map((product) => ({
@@ -61,6 +55,7 @@ export default async function StorefrontPageEditor({
     mediaUrl: product.image_url,
     mediaType: "image",
   }));
+  const heroProductIds = configuration.hero.productIds.filter((id) => productOptions.some((option) => option.value === id));
   const saveHero = saveStorefrontPageHeroAction.bind(null, target.editorSlug);
   const saveDetail = saveStorefrontPageDetailAction.bind(null, target.editorSlug);
 
@@ -70,7 +65,7 @@ export default async function StorefrontPageEditor({
         actions={(
           <>
             <Link className="inline-flex items-center gap-2 rounded-lg border border-zinc-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-700 transition hover:bg-zinc-50" href="/admin/pages"><ArrowLeft aria-hidden="true" size={14} /> Pages</Link>
-            <Link className="inline-flex items-center gap-2 rounded-lg bg-zinc-950 px-3 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800" href={target.path} target="_blank">View page <ArrowUpRight aria-hidden="true" size={14} /></Link>
+            {target.live ? <Link className="inline-flex items-center gap-2 rounded-lg bg-zinc-950 px-3 py-2 text-xs font-semibold text-white transition hover:bg-zinc-800" href={target.path} target="_blank">View page <ArrowUpRight aria-hidden="true" size={14} /></Link> : null}
           </>
         )}
         description="Edit page-specific copy and product curation. The established storefront layout, colors, animations, and catalog behavior remain unchanged."
@@ -86,16 +81,16 @@ export default async function StorefrontPageEditor({
           <label className={label}>Eyebrow<input className={input} defaultValue={configuration.hero.eyebrow} maxLength={160} name="eyebrow" required /></label>
           <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
             <label className={label}>Title<input className={input} defaultValue={configuration.hero.title.lead} maxLength={160} name="titleLead" required /></label>
-            <label className={label}>Accent title<input className={input} defaultValue={configuration.hero.title.accent} maxLength={160} name="titleAccent" required /></label>
+            <label className={label}>Accent title<input className={input} defaultValue={configuration.hero.title.accent} maxLength={160} name="titleAccent" required={target.kind !== "collection"} /></label>
           </div>
-          <label className={`${label} sm:col-span-2`}>Introductory copy<textarea className={input} defaultValue={configuration.hero.intro} maxLength={1600} name="intro" required rows={3} /></label>
-          <label className={`${label} sm:col-span-2`}>Statement<textarea className={input} defaultValue={configuration.hero.statement} maxLength={500} name="statement" required rows={2} /></label>
+          <label className={`${label} sm:col-span-2`}>Introductory copy<textarea className={input} defaultValue={configuration.hero.intro} maxLength={1600} name="intro" required={target.kind !== "collection"} rows={3} /></label>
+          <label className={`${label} sm:col-span-2`}>Statement<textarea className={input} defaultValue={configuration.hero.statement} maxLength={500} name="statement" required={target.kind !== "collection"} rows={2} /></label>
           <fieldset className="grid gap-3 rounded-xl border border-zinc-200 bg-zinc-50/60 p-4 sm:col-span-2 sm:grid-cols-3">
             <legend className="px-1.5 text-xs font-semibold uppercase tracking-wide text-zinc-600">Hero highlights</legend>
-            {configuration.hero.highlights.slice(0, 3).map((highlight, index) => <label className={label} key={index}>Highlight {index + 1}<input className={input} defaultValue={highlight} maxLength={160} name="highlights" required /></label>)}
+            {configuration.hero.highlights.slice(0, 3).map((highlight, index) => <label className={label} key={index}>Highlight {index + 1}<input className={input} defaultValue={highlight} maxLength={160} name="highlights" required={target.kind !== "collection"} /></label>)}
           </fieldset>
           <div className="sm:col-span-2">
-            <CustomSelect defaultValue={configuration.hero.productIds} label="Hero products" maximumSelected={3} multiple name="productIds" options={productOptions} placeholder="Use collection products automatically" />
+            <CustomSelect defaultValue={heroProductIds} label="Hero products" maximumSelected={3} multiple name="productIds" options={productOptions} placeholder="Use collection products automatically" />
             <p className="mt-1.5 text-[11px] leading-5 text-zinc-500">Choose up to three database products in display order. Leave empty to select automatically from this page&apos;s database collection.</p>
           </div>
         </StorefrontPageSection>
@@ -103,7 +98,7 @@ export default async function StorefrontPageEditor({
         <StorefrontPageSection action={saveDetail} description="The page-specific header and optional coming-soon state for the database-driven product index." icon={<LayoutTemplate aria-hidden="true" size={18} />} id="detail" title="Detail section">
           <label className={label}>Eyebrow<input className={input} defaultValue={configuration.detail.eyebrow} maxLength={160} name="eyebrow" required /></label>
           <label className={label}>Section title<input className={input} defaultValue={configuration.detail.title} maxLength={190} name="title" required /></label>
-          <label className={`${label} sm:col-span-2`}>Header statement<textarea className={input} defaultValue={configuration.detail.description} maxLength={1000} name="description" required rows={3} /></label>
+          <label className={`${label} sm:col-span-2`}>Header statement<textarea className={input} defaultValue={configuration.detail.description} maxLength={1000} name="description" required={target.kind !== "collection"} rows={3} /></label>
           <label className={`${label} sm:col-span-2`}>Credit line<input className={input} defaultValue={configuration.detail.credit} maxLength={190} name="credit" required /></label>
           {target.kind !== "sale" ? <StorefrontComingSoonEditor content={configuration.detail.comingSoon} /> : null}
         </StorefrontPageSection>

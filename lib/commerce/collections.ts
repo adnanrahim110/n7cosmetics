@@ -1,58 +1,24 @@
 import { visibleProductSql } from "./product-status";
 import { productCardColumns, productCardDetails, type ProductCardRow } from "./product-card";
 import type { RowDataPacket } from "mysql2/promise";
-import type { CollectionProduct, CollectionSlug } from "@/content/collections";
+import type { CollectionProduct } from "@/content/collections";
 import { selectRows } from "@/lib/db/query";
 import { hasDatabaseConfig } from "@/lib/env";
 import { getAvailableCategoryLinks, getCategoryBySlug } from "./categories";
+import { findCollection } from "./collection-records";
 import { isCategoryCollectionSlug } from "./category-config";
 import {
   defaultCategoryPageConfiguration,
   emptyStorefrontPageConfiguration,
-  isEditableStorefrontPageSlug,
+  bundlePageKey,
+  defaultCollectionPageConfiguration,
   normalizeStorefrontPageDetail,
   normalizeStorefrontPageHero,
-  storefrontPageDatabaseKey,
+  storefrontCollectionDatabaseKey,
   storefrontCategoryDatabaseKey,
-  type EditableStorefrontPageSlug,
   type StorefrontCollectionPageContent,
   type StorefrontPageConfiguration,
 } from "@/lib/storefront-pages/config";
-
-export type CollectionPageKey = "n7" | "originals" | "premium" | "recreations" | "sale" | "bundles";
-
-const collectionSlugs: Record<CollectionPageKey, CollectionSlug> = {
-  n7: "n7",
-  originals: "yusuf-bhai-originals",
-  premium: "premium-collection",
-  recreations: "recreations",
-  sale: "sale",
-  bundles: "bundles",
-};
-
-const salePageConfiguration: StorefrontPageConfiguration = {
-  hero: {
-    eyebrow: "Limited prices / While available",
-    title: { lead: "The Seasonal", accent: "Edit" },
-    intro: "A changing selection of fragrances and sets offered at a considered price for a limited time. Availability is intentionally finite, and the edit changes as pieces sell through.",
-    statement: "Exceptional fragrance. A rare opportunity.",
-    highlights: ["Limited-time pricing", "While stocks last", "Secure UK delivery"],
-    productIds: [],
-  },
-  detail: {
-    eyebrow: "Complete collection",
-    title: "The seasonal edit",
-    description: "Exceptional fragrance. A rare opportunity.",
-    credit: "A limited edit by N7 Cosmetics",
-    comingSoon: {
-      enabled: false,
-      eyebrow: "",
-      title: "",
-      description: "",
-      image: "",
-    },
-  },
-};
 
 interface CollectionProductRow extends RowDataPacket, ProductCardRow {
   id: string;
@@ -107,25 +73,6 @@ function mapCollectionProduct(row: CollectionProductRow): CollectionProduct {
   };
 }
 
-export async function getStorefrontPageConfiguration(
-  slug: EditableStorefrontPageSlug,
-): Promise<StorefrontPageConfiguration> {
-  if (!hasDatabaseConfig()) return emptyStorefrontPageConfiguration();
-
-  const rows = await selectRows<PageSectionRow>(
-    `SELECT section_key, content_json
-     FROM page_sections
-     WHERE page_key = ? AND section_key IN ('hero', 'detail') AND is_enabled = 1`,
-    [storefrontPageDatabaseKey(slug)],
-  );
-
-  const sections = new Map(rows.map((row) => [row.section_key, parseContentJson(row.content_json)]));
-  return {
-    hero: normalizeStorefrontPageHero(sections.get("hero")),
-    detail: normalizeStorefrontPageDetail(sections.get("detail")),
-  };
-}
-
 export async function getStorefrontPageConfigurationByKey(
   pageKey: string,
   fallback: StorefrontPageConfiguration,
@@ -167,7 +114,7 @@ async function getProductsByIds(productIds: string[]): Promise<CollectionProduct
   });
 }
 
-async function getCollectionProducts(slug: CollectionSlug, categoryId?: string): Promise<CollectionProduct[]> {
+async function getCollectionProducts(slug: string, categoryId?: string): Promise<CollectionProduct[]> {
   const rows = slug === "bundles"
     ? await selectRows<CollectionProductRow>(
         `SELECT CAST(p.id AS CHAR) AS id, p.product_type, p.slug, p.name, p.inspired_by, p.product_code, p.audience,
@@ -198,22 +145,6 @@ async function getCollectionProducts(slug: CollectionSlug, categoryId?: string):
           )
           AND EXISTS (SELECT 1 FROM product_images required_image WHERE required_image.product_id = p.id)
         ORDER BY p.featured DESC, p.published_at DESC, p.name`,
-      )
-    : slug === "sale"
-    ? await selectRows<CollectionProductRow>(
-        `SELECT CAST(p.id AS CHAR) AS id, p.product_type, p.slug, p.name, p.inspired_by, p.product_code, p.audience,
-          COALESCE((SELECT c.name FROM product_categories pc INNER JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = p.id ORDER BY c.sort_order, c.name LIMIT 1), 'Sale') AS category,
-          v.price_pence, v.compare_at_price_pence,
-          (SELECT i.url FROM product_images i WHERE i.product_id = p.id ORDER BY i.sort_order, i.id LIMIT 1) AS image_url,
-          COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns}
-        FROM products p
-        INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
-        WHERE ${visibleProductSql}
-          AND p.product_type = 'STANDARD'
-          AND EXISTS (SELECT 1 FROM product_images required_image WHERE required_image.product_id = p.id)
-          AND v.compare_at_price_pence IS NOT NULL
-          AND v.compare_at_price_pence > v.price_pence
-        ORDER BY (v.compare_at_price_pence - v.price_pence) DESC, p.name`,
       )
     : await selectRows<CollectionProductRow>(
         `SELECT CAST(p.id AS CHAR) AS id, p.product_type, p.slug, p.name, p.inspired_by, p.product_code, p.audience,
@@ -252,30 +183,55 @@ async function getCollectionProducts(slug: CollectionSlug, categoryId?: string):
   });
 }
 
-export async function getCollectionPage(key: CollectionPageKey): Promise<StorefrontCollectionPageContent> {
-  const slug = collectionSlugs[key];
-  const editableSlug = isEditableStorefrontPageSlug(slug) ? slug : null;
-  const configurationPromise = editableSlug
-    ? getStorefrontPageConfiguration(editableSlug)
-    : Promise.resolve(salePageConfiguration);
-  const productsPromise = hasDatabaseConfig() ? getCollectionProducts(slug) : Promise.resolve([]);
-  const [products, pageConfiguration, categories] = await Promise.all([productsPromise, configurationPromise, getAvailableCategoryLinks(slug)]);
-  const heroProducts = hasDatabaseConfig()
-    ? await getProductsByIds(pageConfiguration.hero.productIds)
-    : [];
-
+function pageContent(
+  slug: string,
+  products: CollectionProduct[],
+  pageConfiguration: StorefrontPageConfiguration,
+): StorefrontCollectionPageContent {
+  const { hero, detail } = pageConfiguration;
+  const byId = new Map(products.map((product) => [product.id, product]));
   return {
     slug,
-    eyebrow: pageConfiguration.hero.eyebrow,
-    title: pageConfiguration.hero.title,
-    intro: pageConfiguration.hero.intro,
-    statement: pageConfiguration.hero.statement,
-    credit: pageConfiguration.detail.credit,
-    highlights: pageConfiguration.hero.highlights,
+    eyebrow: hero.eyebrow,
+    title: hero.title,
+    intro: hero.intro,
+    statement: hero.statement,
+    credit: detail.credit,
+    highlights: hero.highlights,
     products,
     pageConfiguration,
-    heroProducts,
-    categories,
+    heroProducts: hero.productIds.flatMap((id) => {
+      const product = byId.get(id);
+      return product ? [product] : [];
+    }),
+  };
+}
+
+export async function getBundlePage(): Promise<StorefrontCollectionPageContent> {
+  const [products, configuration] = await Promise.all([
+    hasDatabaseConfig() ? getCollectionProducts("bundles") : [],
+    getStorefrontPageConfigurationByKey(bundlePageKey, emptyStorefrontPageConfiguration()),
+  ]);
+  return {
+    ...pageContent("bundles", products, configuration),
+    heroProducts: hasDatabaseConfig() ? await getProductsByIds(configuration.hero.productIds) : [],
+  };
+}
+
+export async function getCollectionPage(slug: string) {
+  const record = await findCollection("slug", slug, "public");
+  if (!record) return null;
+  const [products, configuration, categories] = await Promise.all([
+    getCollectionProducts(slug),
+    getStorefrontPageConfigurationByKey(
+      storefrontCollectionDatabaseKey(record.id),
+      defaultCollectionPageConfiguration(record.name, record.description),
+    ),
+    getAvailableCategoryLinks(slug),
+  ]);
+  return {
+    record,
+    collection: { ...pageContent(slug, products, configuration), categories, collectionImage: record.image_url },
   };
 }
 
@@ -290,21 +246,11 @@ export async function getCategoryPage(collectionSlug: string, categorySlug: stri
       defaultCategoryPageConfiguration(category.name, category.collection_name, category.description),
     ),
   ]);
-  const byId = new Map(products.map((product) => [product.id, product]));
-  const collection: StorefrontCollectionPageContent = {
-    slug: collectionSlug, categoryId: category.id,
-    eyebrow: pageConfiguration.hero.eyebrow,
-    title: pageConfiguration.hero.title,
-    intro: pageConfiguration.hero.intro,
-    statement: pageConfiguration.hero.statement,
-    highlights: pageConfiguration.hero.highlights,
-    credit: pageConfiguration.detail.credit,
+  const collection = {
+    ...pageContent(collectionSlug, products, pageConfiguration),
+    categoryId: category.id,
+    collectionImage: category.image_url,
     products: products.map((product) => ({ ...product, category: category.name, categoryNames: [category.name] })),
-    pageConfiguration,
-    heroProducts: pageConfiguration.hero.productIds.flatMap((id) => {
-      const product = byId.get(id);
-      return product ? [product] : [];
-    }),
   };
   return { category, collection };
 }

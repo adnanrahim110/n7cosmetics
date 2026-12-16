@@ -344,10 +344,10 @@ async function run() {
       "Expanded fulfilment details respect the selected order origin",
     );
     const firstCollection = await executeMutation(
-      "INSERT INTO collections (name,slug,status) VALUES ('First dashboard collection','dashboard-first','ACTIVE')",
+      "INSERT INTO collections (name,slug,status,sort_order) VALUES ('First dashboard collection','dashboard-first','ACTIVE',1)",
     );
     const secondCollection = await executeMutation(
-      "INSERT INTO collections (name,slug,status) VALUES ('Second dashboard collection','dashboard-second','ACTIVE')",
+      "INSERT INTO collections (name,slug,status,sort_order) VALUES ('Second dashboard collection','dashboard-second','ACTIVE',2)",
     );
     await executeMutation(
       "INSERT INTO product_collections (product_id,collection_id) VALUES (?,?),(?,?)",

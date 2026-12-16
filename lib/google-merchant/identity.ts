@@ -11,7 +11,7 @@ interface IdentityRow extends RowDataPacket { gtin: string | null; mpn: string |
 export async function getMerchantStructuredIdentity(variantId: string): Promise<MerchantIdentity> {
   const row = await selectOne<IdentityRow>(`SELECT identity.gtin, identity.mpn, identity.mpn_source, identity.identifier_policy, source_product.brand, source_product.product_code,
     EXISTS (SELECT 1 FROM product_collections pc INNER JOIN collections collection ON collection.id = pc.collection_id
-      WHERE pc.product_id = source_product.id AND collection.slug = 'recreations') AS is_recreation
+      WHERE pc.product_id = source_product.id AND collection.storefront_template = 'recreations') AS is_recreation
     FROM product_variants v INNER JOIN products p ON p.id = v.product_id
     LEFT JOIN google_merchant_products own ON own.variant_id = v.id
     LEFT JOIN product_variants source ON source.id = CASE

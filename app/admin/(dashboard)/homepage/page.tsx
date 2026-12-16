@@ -67,7 +67,7 @@ export default async function HomepagePage({
 }) {
   const [configuration, global, products, sales, query] = await Promise.all([
     getHomepageConfiguration(),
-    getGlobalStorefrontContent(),
+    getGlobalStorefrontContent(true),
     selectRows<ProductOption>(
       `SELECT CAST(p.id AS CHAR) AS id, p.name, p.short_description, p.description, p.brand, p.inspired_by, v.sku, (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) AS image_url FROM products p LEFT JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 WHERE ${visibleProductSql} ORDER BY p.name`,
     ),

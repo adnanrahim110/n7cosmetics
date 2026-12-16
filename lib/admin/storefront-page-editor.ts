@@ -1,48 +1,50 @@
 import { getSale } from "@/lib/admin/sales";
+import { findCollection } from "@/lib/commerce/collection-records";
 import { getCategoryById } from "@/lib/commerce/categories";
 import { categoryHref } from "@/lib/commerce/category-config";
 import {
   defaultCategoryPageConfiguration,
   defaultSalePageConfiguration,
-  isEditableStorefrontPageSlug,
-  storefrontPageDatabaseKey,
-  storefrontPageDefinitions,
+  bundlePageKey,
+  defaultCollectionPageConfiguration,
+  emptyStorefrontPageConfiguration,
+  storefrontCollectionDatabaseKey,
   storefrontSaleDatabaseKey,
   storefrontCategoryDatabaseKey,
   type StorefrontPageConfiguration,
 } from "@/lib/storefront-pages/config";
 
-export type StorefrontPageEditorTarget =
-  | {
-      kind: "collection";
-      editorSlug: string;
-      databaseKey: string;
-      name: string;
-      path: string;
-      saleId: null;
-      categoryId: null;
-      defaultConfiguration: null;
-    }
-  | {
-      kind: "sale";
-      editorSlug: string;
-      databaseKey: string;
-      name: string;
-      path: string;
-      saleId: string;
-      categoryId: null;
-      defaultConfiguration: StorefrontPageConfiguration;
-    }
-  | {
-      kind: "category";
-      editorSlug: string;
-      databaseKey: string;
-      name: string;
-      path: string;
-      saleId: null;
-      categoryId: string;
-      defaultConfiguration: StorefrontPageConfiguration;
-    };
+export interface StorefrontPageEditorTarget {
+  kind: "collection" | "bundles" | "sale" | "category";
+  editorSlug: string;
+  databaseKey: string;
+  name: string;
+  path: string;
+  live: boolean;
+  collectionId?: string;
+  saleId?: string;
+  categoryId?: string;
+  defaultConfiguration: StorefrontPageConfiguration;
+}
+
+export function pageProductFilter(target: StorefrontPageEditorTarget) {
+  if (target.saleId) return {
+    condition: "AND EXISTS (SELECT 1 FROM sale_products sp WHERE sp.product_id = p.id AND sp.sale_id = ?)",
+    values: [target.saleId],
+  };
+  if (target.categoryId) return {
+    condition: `AND EXISTS (SELECT 1 FROM product_categories pc
+      INNER JOIN categories c ON c.id = pc.category_id
+      INNER JOIN product_collections pcl ON pcl.product_id = pc.product_id AND pcl.collection_id = c.collection_id
+      WHERE pc.product_id = p.id AND c.id = ?)`,
+    values: [target.categoryId],
+  };
+  if (target.collectionId) return {
+    condition: "AND p.product_type = 'STANDARD' AND EXISTS (SELECT 1 FROM product_collections pc WHERE pc.product_id = p.id AND pc.collection_id = ?)",
+    values: [target.collectionId],
+  };
+  return { condition: "", values: [] };
+}
 
 export function salePageEditorSlug(saleId: string): string {
   return `sale-${saleId}`;
@@ -51,17 +53,25 @@ export function salePageEditorSlug(saleId: string): string {
 export async function resolveStorefrontPageEditorTarget(
   value: string,
 ): Promise<StorefrontPageEditorTarget | null> {
-  if (isEditableStorefrontPageSlug(value)) {
-    const definition = storefrontPageDefinitions[value];
+  if (value === "bundles") {
     return {
-      kind: "collection",
-      editorSlug: value,
-      databaseKey: storefrontPageDatabaseKey(value),
-      name: definition.name,
-      path: definition.path,
-      saleId: null,
-      categoryId: null,
-      defaultConfiguration: null,
+      kind: "bundles", editorSlug: value, databaseKey: bundlePageKey,
+      name: "Bundles", path: "/bundles", live: true,
+      defaultConfiguration: emptyStorefrontPageConfiguration(),
+    };
+  }
+
+  const collectionId = value.match(/^collection-([1-9]\d*)$/)?.[1];
+  // Continue to resolve existing admin bookmarks by slug.
+  if (collectionId || !/^(sale|category)-[1-9]\d*$/.test(value)) {
+    const collection = await findCollection(collectionId ? "id" : "slug", collectionId ?? value, "admin");
+    if (!collection || collection.status === "ARCHIVED") return null;
+    return {
+      kind: "collection", editorSlug: `collection-${collection.id}`,
+      databaseKey: storefrontCollectionDatabaseKey(collection.id),
+      collectionId: collection.id, name: collection.name, path: `/${collection.slug}`,
+      live: collection.status === "ACTIVE",
+      defaultConfiguration: defaultCollectionPageConfiguration(collection.name, collection.description),
     };
   }
 
@@ -74,7 +84,7 @@ export async function resolveStorefrontPageEditorTarget(
       databaseKey: storefrontCategoryDatabaseKey(category.id),
       name: `${category.collection_name} / ${category.name}`,
       path: categoryHref(category.collection_slug, category.slug),
-      saleId: null, categoryId: category.id,
+      categoryId: category.id, live: category.status === "ACTIVE" && category.collection_status === "ACTIVE",
       defaultConfiguration: defaultCategoryPageConfiguration(category.name, category.collection_name, category.description),
     };
   }
@@ -90,7 +100,7 @@ export async function resolveStorefrontPageEditorTarget(
     name: sale.name,
     path: `/sale/${sale.slug}`,
     saleId,
-    categoryId: null,
+    live: sale.status === "ACTIVE",
     defaultConfiguration: defaultSalePageConfiguration(
       sale.name,
       sale.buy_quantity,

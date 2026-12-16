@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { validateProductForm } from "../lib/admin/product-form";
+import { validationErrors } from "../lib/admin/catalog-form";
+import { parseCategory, parseCollection, maxCollectionPosition, resolveCollectionPosition } from "../lib/admin/collection-form";
+import { updateCollectionLinks, visibleNavigation } from "../lib/commerce/collection-navigation";
 import { poundsToPence, penceToPounds, slugify } from "../lib/admin/form";
 import { productFormPath, productListPath, productListReturnTo, productListReturnToWithToast } from "../lib/admin/product-navigation";
 import { resolveAdminToastFeedback } from "../lib/admin/toast-feedback";
@@ -19,6 +23,8 @@ import {
   normalizeStorefrontPageDetail,
   normalizeStorefrontPageHero,
   defaultCategoryPageConfiguration,
+  defaultCollectionPageConfiguration,
+  storefrontCollectionDatabaseKey,
   storefrontCategoryDatabaseKey,
 } from "../lib/storefront-pages/config";
 
@@ -92,6 +98,119 @@ test("product saves reject category assignments outside the chosen collections",
   await validateCategoryAssignments(["11"], ["1"], connection);
   await assert.rejects(validateCategoryAssignments(["11"], ["2"], connection), CategoryAssignmentError);
   await assert.rejects(validateCategoryAssignments(["11", "12"], ["1", "2"], connection), CategoryAssignmentError);
+});
+
+function catalogData(fields: Record<string, string>) {
+  const data = new FormData();
+  for (const [key, value] of Object.entries(fields)) data.set(key, value);
+  return data;
+}
+
+test("category forms preserve hidden status, distinguish automatic from zero, and require a parent", () => {
+  const data = catalogData({ name: "Fresh scents", sortOrder: " ", status: "HIDDEN", collectionId: "4" });
+  const category = parseCategory(data);
+  assert.equal(category.success, true);
+  assert.equal(category.data.sortOrder, null);
+  assert.equal(category.data.status, "HIDDEN");
+  assert.equal(category.data.slug, "fresh-scents");
+  data.set("sortOrder", "0");
+  assert.equal(parseCategory(data).data?.sortOrder, 0);
+  data.set("sortOrder", "1.1");
+  data.delete("collectionId");
+  const invalid = parseCategory(data);
+  assert.equal(invalid.success, false);
+  assert.deepEqual(Object.keys(validationErrors(invalid.error)).sort(), ["collectionId", "sortOrder"]);
+});
+
+test("collection validation identifies reserved storefront paths, names and invalid sort values", () => {
+  const data = catalogData({ name: " ", slug: "sale", sortOrder: "abc", status: "ACTIVE" });
+  const invalid = parseCollection(data);
+  assert.equal(invalid.success, false);
+  assert.deepEqual(Object.keys(validationErrors(invalid.error)).sort(), ["name", "slug", "sortOrder"]);
+  data.set("name", "Summer");
+  data.delete("slug");
+  data.delete("sortOrder");
+  assert.equal(parseCollection(data).data?.status, "ACTIVE");
+  assert.equal(parseCollection(data).data?.sortOrder, null);
+});
+
+test("product errors reference actual form inputs, including nested notes and scent claims", () => {
+  const data = catalogData({
+    name: " ", audience: "MEN", productType: "STANDARD", price: "1.111", compareAtPrice: "-2",
+    cost: "a", sizeLabel: "", status: "ACTIVE", stockOnHand: "-1", weightGrams: "1.5",
+    "scent.intensity": "3", "scent.families": "a,b,c,d,e,f,g,h,i", topNotes: "x".repeat(101),
+    showConcentration: "on", concentrationPercentage: "101", collectionIds: "3",
+  });
+  const errors = validateProductForm(data, new Set(["3"]));
+  assert.deepEqual(Object.keys(errors).sort(), [
+    "name", "price", "compareAtPrice", "cost", "stockOnHand", "weightGrams", "sizeLabel", "scent.evidence",
+    "scent.families", "topNotes", "concentrationPercentage", "inspiredBy", "productCode", "primaryMedia",
+  ].sort());
+});
+
+test("product drafts, images, launch stock and compare-at price follow the save rules", () => {
+  const data = catalogData({
+    name: "Perfume", productType: "STANDARD", price: "21.99", sizeLabel: "50 ml",
+    audience: "UNSPECIFIED", status: "DRAFT", stockOnHand: "0",
+  });
+  assert.deepEqual(validateProductForm(data, new Set()), {});
+  data.set("status", "COMING_SOON");
+  data.delete("stockOnHand");
+  assert.deepEqual(Object.keys(validateProductForm(data, new Set())), ["primaryMedia"]);
+  data.set("primaryMedia", "/existing-image");
+  assert.deepEqual(validateProductForm(data, new Set()), {});
+  data.set("status", "ACTIVE");
+  data.set("stockOnHand", "0");
+  data.set("compareAtPrice", "21.99");
+  assert.deepEqual(Object.keys(validateProductForm(data, new Set(), "COMING_SOON")).sort(), ["compareAtPrice", "stockOnHand"]);
+  data.set("stockOnHand", "1");
+  data.set("compareAtPrice", "25");
+  data.delete("primaryMedia");
+  data.set("primaryMediaFiles", new File(["selected"], "sample.webp", { type: "image/webp" }));
+  assert.deepEqual(validateProductForm(data, new Set(), "COMING_SOON"), {});
+});
+
+test("category moves update only complete matching navigation paths and retain query strings", () => {
+  const input = { href: "/summer/fresh#notes", ctaUrl: "/summer/fresh?sort=name", linkUrl: "/summer/fresh-air" };
+  assert.deepEqual(updateCollectionLinks(input, "summer/fresh", "winter/mint"), {
+    href: "/winter/mint#notes", ctaUrl: "/winter/mint?sort=name", linkUrl: "/summer/fresh-air",
+  });
+});
+
+test("automatic collection positions append, preserve zero and reject an occupied position except for its owner", () => {
+  const positions = [{ id: "1", sort_order: 0 }, { id: "2", sort_order: 7 }];
+  assert.equal(resolveCollectionPosition([], null), 1);
+  assert.equal(resolveCollectionPosition(positions, null), 8);
+  assert.equal(resolveCollectionPosition(positions, 0, "1"), 0);
+  assert.equal(resolveCollectionPosition(positions, 7, "1"), null);
+  assert.equal(resolveCollectionPosition(positions, 0), null);
+  assert.equal(resolveCollectionPosition(positions, 4), 4);
+  assert.equal(resolveCollectionPosition(positions, 4.2), null);
+  assert.equal(resolveCollectionPosition([{ id: "1", sort_order: maxCollectionPosition }], null), 1);
+});
+
+test("new collections get independent page content and cannot take over a dedicated route", () => {
+  assert.equal(isCategoryCollectionSlug("winter-scents"), true);
+  for (const slug of ["sale", "bundles", "blogs", "cart", "about", "admin", "contact-us", "sale/x", "winter--scents"]) {
+    assert.equal(isCategoryCollectionSlug(slug), false);
+  }
+  const page = defaultCollectionPageConfiguration("Winter", "Seasonal fragrances");
+  assert.equal(page.hero.title.lead, "Winter");
+  assert.equal(page.hero.intro, "Seasonal fragrances");
+  assert.equal(page.detail.title, "Winter");
+  assert.equal(storefrontCollectionDatabaseKey("10"), "collection:10");
+  assert.notEqual(storefrontCollectionDatabaseKey("10"), storefrontCategoryDatabaseKey("10"));
+});
+
+test("hidden collections and renames affect their own navigation links only", () => {
+  const sales = { label: "Sale", href: "/sale", type: "dropdown" as const, items: [{ name: "Offer", href: "/sale/offer" }] };
+  const links = [{ label: "Winter", href: "/winter" }, { label: "Winter sale", href: "/winter-sale" }, sales];
+  assert.deepEqual(visibleNavigation(links, new Set(["winter"])), links.slice(1));
+  const input = { navigation: links, ctaUrl: "/winter/floral?sort=name", title: "/winter" };
+  assert.deepEqual(updateCollectionLinks(input, "winter", "summer"), {
+    navigation: [{ label: "Winter", href: "/summer" }, ...links.slice(1)],
+    ctaUrl: "/summer/floral?sort=name", title: "/winter",
+  });
 });
 
 test("category pages use collection-scoped URLs and independent editor content", () => {

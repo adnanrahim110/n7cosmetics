@@ -38,12 +38,13 @@ test("Changed Pixel snapshots require a fresh document and retain every current 
 });
 
 test("Category views recognise storefront listings without treating products or private routes as categories", () => {
-  for (const slug of ["n7", "recreations", "yusuf-bhai-originals", "premium-collection", "bundles"]) {
-    assert.deepEqual(metaCategoryPath(`/${slug}`), { collectionSlug: slug });
+  const active = ["n7", "recreations", "yusuf-bhai-originals", "premium-collection", "new-arrivals"];
+  for (const slug of [...active, "bundles"]) {
+    assert.deepEqual(metaCategoryPath(`/${slug}`, active), { collectionSlug: slug });
   }
   assert.deepEqual(metaCategoryPath("/recreations/for-him/"), { collectionSlug: "recreations", categorySlug: "for-him" });
   for (const path of ["/", "/products/meta-test", "/bundles/gift-set", "/sale", "/sale/example", "/checkout", "/admin/meta", "/api/meta/events", "/privacy", "/unknown/category", "/n7/category/extra", "/n7?email=private@example.test"]) {
-    assert.equal(metaCategoryPath(path), null);
+    assert.equal(metaCategoryPath(path, active), null);
   }
 });
 

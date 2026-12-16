@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { missingCollection } from "../missing-collection";
 import { cache } from "react";
 import CollectionCatalog from "@/components/collections/CollectionCatalog";
 import CollectionHero from "@/components/collections/CollectionHero";
-import { collectionDesigns } from "@/components/collections/collection-config";
+import { collectionDesign } from "@/components/collections/collection-config";
 import { getCategoryPage } from "@/lib/commerce/collections";
 import { categoryHref } from "@/lib/commerce/category-config";
 import { productImageAlt } from "@/lib/commerce/product-image";
@@ -16,7 +16,7 @@ const loadPage = cache(getCategoryPage);
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { collectionSlug, categorySlug } = await params;
   const page = await loadPage(collectionSlug, categorySlug);
-  if (!page) notFound();
+  if (!page) return missingCollection(collectionSlug, categorySlug);
   const title = page.category.seo_title || `${page.category.name} | ${page.category.collection_name} | N7 Cosmetics`;
   const description = page.category.seo_description || page.category.description || page.collection.intro || `Explore ${page.category.name} fragrances in the ${page.category.collection_name} collection at N7 Cosmetics.`;
   const imageProduct = page.collection.heroProducts?.find(product => product.image) || page.collection.products.find(product => product.image);
@@ -31,8 +31,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
 export default async function CategoryPage({ params }: PageProps) {
   const { collectionSlug, categorySlug } = await params;
   const page = await loadPage(collectionSlug, categorySlug);
-  if (!page) notFound();
-  const design = collectionDesigns[page.collection.slug];
+  if (!page) return missingCollection(collectionSlug, categorySlug);
+  const design = collectionDesign(page.category.storefront_template);
   return (
     <>
       <CollectionHero content={page.collection} design={design} />

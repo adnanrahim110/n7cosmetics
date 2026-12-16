@@ -2,6 +2,7 @@
 
 import { Check, ChevronDown, Search, X } from "lucide-react";
 import { type ComponentProps, type KeyboardEvent, useEffect, useId, useMemo, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
 import { createPortal } from "react-dom";
 import { useBodyAnchoredDropdown } from "@/components/ui/useBodyAnchoredDropdown";
 
@@ -228,7 +229,7 @@ export default function CustomSelect({
         aria-activedescendant={expanded && filteredOptions[activeIndex] ? activeOption : undefined}
         aria-haspopup="listbox"
         aria-required={required || undefined}
-        className={`flex min-h-9 w-full items-center gap-2 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-left text-sm outline-none transition focus:border-amber-700 focus:ring-2 focus:ring-amber-100 disabled:cursor-not-allowed disabled:bg-zinc-50 ${triggerClassName}`}
+        className={cn("flex min-h-9 w-full items-center gap-2 rounded-md border border-zinc-300 bg-white px-2.5 py-1.5 text-left text-sm outline-none transition focus:border-amber-700 focus:ring-2 focus:ring-amber-100 disabled:cursor-not-allowed disabled:bg-zinc-50", triggerClassName)}
         disabled={disabled}
         onClick={() => {
           if (open) close();

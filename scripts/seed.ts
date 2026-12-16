@@ -109,7 +109,6 @@ const collectionDefinitions = [
   { slug: "yusuf-bhai-originals", name: "Yusuf Bhai Originals", content: collectionPages.originals },
   { slug: "premium-collection", name: "Premium Collection", content: collectionPages.premium },
   { slug: "recreations", name: "Recreations", content: collectionPages.recreations },
-  { slug: "sale", name: "Sale", content: collectionPages.sale },
 ] as const;
 
 const namedEntities: Record<string, string> = {
@@ -263,7 +262,6 @@ function productCollectionSlugs(product: StoreProduct, byId: ReadonlyMap<number,
   if (belongsToCategory(product, "premium-collection", byId)) slugs.push("premium-collection");
   if (belongsToCategory(product, "recreations", byId) || tags.has("recreations")) slugs.push("recreations");
   if (belongsToCategory(product, "yusuf-bhai-originals", byId)) slugs.push("yusuf-bhai-originals");
-  if (product.on_sale && Number(product.prices.regular_price) > Number(product.prices.price)) slugs.push("sale");
   return [...new Set(slugs)];
 }
 
@@ -443,6 +441,10 @@ async function insertCatalog(
   await executeMutation("DELETE FROM products", [], connection);
   await executeMutation("UPDATE discounts SET is_active = 0 WHERE applies_to = 'CATEGORIES'", [], connection);
   await executeMutation("DELETE FROM categories", [], connection);
+  await executeMutation(
+    `UPDATE page_sections ps JOIN collections c ON ps.page_key = CONCAT('collection:', c.id)
+     SET ps.page_key = CONCAT('collection-page:', c.slug) WHERE c.storefront_template <> 'standard'`, [], connection,
+  );
   await executeMutation("DELETE FROM collections", [], connection);
   await executeMutation("DELETE FROM page_sections WHERE page_key LIKE 'category-page:%'", [], connection);
 
@@ -458,12 +460,14 @@ async function insertCatalog(
   const localCollectionIds = new Map<string, string>();
   for (const [index, collection] of collectionDefinitions.entries()) {
     const inserted = await executeMutation(
-      `INSERT INTO collections (name, slug, description, status, sort_order, seo_title, seo_description)
-       VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?)`,
-      [collection.name, collection.slug, collection.content.intro, index, `${collection.name} | N7 Cosmetics`, truncate(collection.content.intro, 160)],
+      `INSERT INTO collections (name, slug, description, status, sort_order, seo_title, seo_description, storefront_template)
+       VALUES (?, ?, ?, 'ACTIVE', ?, ?, ?, ?)`,
+      [collection.name, collection.slug, collection.content.intro, index, `${collection.name} | N7 Cosmetics`, truncate(collection.content.intro, 160), collection.slug],
       connection,
     );
     localCollectionIds.set(collection.slug, String(inserted.insertId));
+    await executeMutation("UPDATE page_sections SET page_key = ? WHERE page_key = ?",
+      [`collection:${inserted.insertId}`, `collection-page:${collection.slug}`], connection);
   }
 
   const collectionSortOrders = new Map<string, number>(collectionDefinitions.map((collection) => [collection.slug, 0]));

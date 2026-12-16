@@ -15,6 +15,7 @@ export default function AppShell({
   children,
   settings,
   headerContent,
+  activeCollectionSlugs,
   footerContent,
   productLabels,
   initialStock,
@@ -23,6 +24,7 @@ export default function AppShell({
   children: ReactNode;
   settings?: PublicSiteSettings;
   headerContent: HeaderContent;
+  activeCollectionSlugs: string[];
   footerContent: FooterContent;
   productLabels: Record<string, StorefrontProductLabels>;
   initialStock: StockSnapshot;
@@ -30,7 +32,7 @@ export default function AppShell({
 }>) {
   return (
     <CommerceProvider productLabels={productLabels} initialStock={initialStock}>
-      <MetaTracking />
+      <MetaTracking activeCollectionSlugs={activeCollectionSlugs} />
       <GoogleStoreWidget settings={googleReviews} origin={googleReviewsPublicOrigin(process.env.APP_URL ?? "") ?? ""} />
       <div className="flex min-h-screen flex-col overflow-x-clip">
         <StorefrontOverlays />

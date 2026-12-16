@@ -77,7 +77,7 @@ async function run() {
     check((await getMerchantEditor(standard.variantId))?.metadata.mpn === saved.metadata.mpn, "Audit failure rolls back the metadata update");
     check("error" in await saveMerchantMetadata(standard.variantId, { ...saved.metadata, bundleKind: "SET" }, saved.revision, String(administrator.insertId)), "Standard products cannot accept bundle-only settings");
     const recreation = await fixture("google-recreation");
-    const collection = await executeMutation("INSERT INTO collections (name, slug) VALUES ('Recreations', 'recreations')");
+    const collection = await executeMutation("INSERT INTO collections (name, slug, storefront_template) VALUES ('Recreations', 'recreations', 'recreations')");
     await executeMutation("INSERT INTO product_collections (product_id, collection_id) VALUES (?, ?)", [recreation.productId, collection.insertId]);
     await executeMutation("UPDATE products SET product_code = 'REC-101', brand = 'N7 Cosmetics' WHERE id = ?", [recreation.productId]);
     snapshot = await getMerchantSnapshot();

@@ -12,9 +12,6 @@ export interface DestinationValue {
 
 export const storefrontDestinations: DestinationValue[] = [
   { label: "Home", href: "/", kind: "page", description: "Storefront home page" },
-  { label: "N7 Collection", href: "/n7", kind: "page", description: "Collection page" },
-  { label: "Yusuf Bhai Originals", href: "/yusuf-bhai-originals", kind: "page", description: "Collection page" },
-  { label: "Recreations", href: "/recreations", kind: "page", description: "Collection page" },
   { label: "Bundles", href: "/bundles", kind: "page", description: "Collection page" },
   { label: "Contact Us", href: "/contact", kind: "page", description: "Customer contact page" },
   { label: "Shipping & Returns", href: "/shipping-returns", kind: "page", description: "Delivery and returns policy" },
@@ -51,6 +48,10 @@ export function destinationFromHref(href: string, fallbackLabel?: string): Desti
   if (productMatch) return { label: fallbackLabel || humanizeSlug(productMatch[1]), href, kind: "product", description: "Product page" };
   const bundleMatch = href.match(/^\/bundles\/([^/?#]+)$/);
   if (bundleMatch) return { label: fallbackLabel || humanizeSlug(bundleMatch[1]), href, kind: "product", description: "Bundle page" };
+  const collectionMatch = href.match(/^\/([^/?#]+)$/);
+  if (collectionMatch && isCategoryCollectionSlug(collectionMatch[1])) {
+    return { label: fallbackLabel || humanizeSlug(collectionMatch[1]), href, kind: "page", description: "Collection page" };
+  }
   const categoryMatch = href.match(/^\/([^/?#]+)\/([^/?#]+)$/);
   if (categoryMatch && isCategoryCollectionSlug(categoryMatch[1])) return { label: fallbackLabel || humanizeSlug(categoryMatch[2]), href, kind: "page", description: "Category page" };
   const segment = href.split(/[/?#]/).filter(Boolean).at(-1);

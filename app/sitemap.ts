@@ -2,6 +2,7 @@ import { visibleProductSql } from "@/lib/commerce/product-status";
 import type { MetadataRoute } from "next";
 import { listPublishedBlogRoutes } from "@/lib/blogs/storefront";
 import { getAvailableSaleNavigationItems } from "@/lib/commerce/sales";
+import { listCollections } from "@/lib/commerce/collection-records";
 import { getAvailableCategoryLinks } from "@/lib/commerce/categories";
 import { selectRows } from "@/lib/db/query";
 import type { RowDataPacket } from "mysql2/promise";
@@ -32,12 +33,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.warn("Unable to load category routes for sitemap; continuing with core routes.", error instanceof Error ? error.message : error);
   }
 
+  const collections = await listCollections().catch((error: unknown) => {
+    console.warn("Unable to load collections for sitemap.", error instanceof Error ? error.message : error);
+    return [];
+  });
   const routes = [
     { path: "", priority: 1 },
-    { path: "/n7", priority: 0.9 },
-    { path: "/yusuf-bhai-originals", priority: 0.9 },
-    { path: "/premium-collection", priority: 0.9 },
-    { path: "/recreations", priority: 0.9 },
+    ...collections.map(({ slug }) => ({ path: `/${slug}`, priority: 0.9 })),
     { path: "/bundles", priority: 0.8 },
     { path: "/blogs", priority: 0.6 },
     { path: "/about", priority: 0.8 },

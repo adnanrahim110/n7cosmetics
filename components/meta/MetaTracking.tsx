@@ -9,7 +9,7 @@ import { useCommerce } from "@/components/commerce/CommerceProvider";
 import TikTokTracking from "@/components/tiktok/TikTokTracking";
 import { captureTikTokLandingClick, stopTikTok, suspendTikTok } from "@/lib/tiktok/client";
 
-export default function MetaTracking() {
+export default function MetaTracking({ activeCollectionSlugs }: { activeCollectionSlugs: string[] }) {
   const pathname = usePathname();
   const { cart, hydrated, couponCode, reservationKey } = useCommerce();
   const [config, setConfig] = useState<MetaPublicConfig>();
@@ -65,9 +65,9 @@ export default function MetaTracking() {
     void trackMeta("PageView");
     const match = pathname.match(/^\/(?:products|bundles)\/([a-z0-9-]+)$/);
     if (match) void trackMeta("ViewContent", [{ slug: match[1], quantity: 1 }]);
-    if (metaCategoryPath(pathname)) void trackMeta("ViewCategory");
+    if (metaCategoryPath(pathname, activeCollectionSlugs)) void trackMeta("ViewCategory");
     if (pathname !== "/checkout") lastCheckout.current = "";
-  }, [granted, config?.pixelId, pathname]);
+  }, [granted, config?.pixelId, pathname, activeCollectionSlugs]);
   useEffect(() => {
     if (!granted || !hydrated || !cart.length || pathname !== "/checkout" || lastCheckout.current === pathname) return;
     lastCheckout.current = pathname;

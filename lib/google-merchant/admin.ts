@@ -22,7 +22,7 @@ export async function getMerchantEditor(variantId: string, connection?: PoolConn
   const row = await selectOne<EditorRow>(`SELECT CAST(v.id AS CHAR) AS variant_id, CAST(p.id AS CHAR) AS product_id,
     p.name, p.slug, p.status, p.product_type, p.product_code, p.brand,
     EXISTS (SELECT 1 FROM product_collections pc INNER JOIN collections collection ON collection.id = pc.collection_id
-      WHERE pc.product_id = p.id AND collection.slug = 'recreations') AS is_recreation
+      WHERE pc.product_id = p.id AND collection.storefront_template = 'recreations') AS is_recreation
     FROM product_variants v INNER JOIN products p ON p.id = v.product_id
     WHERE v.id = ? AND v.is_default = 1${lock ? " FOR UPDATE" : ""}`, [variantId], connection);
   if (!row) return null;

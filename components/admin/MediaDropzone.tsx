@@ -1,7 +1,9 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState } from "react";
+import { cn } from "@/lib/cn";
+import { useCatalogField } from "./CatalogForm";
+import { useEffect, useId, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, FileVideo2, ImagePlus, UploadCloud, X } from "lucide-react";
 import { showAdminToast } from "@/components/admin/AdminToastProvider";
 
@@ -67,6 +69,8 @@ export default function MediaDropzone({
   className = "",
   onChange,
 }: MediaDropzoneProps) {
+  const field = useCatalogField(name);
+  const errorId = useId();
   const [assets, setAssets] = useState<DropzoneAsset[]>(() => initialAssets(defaultAssets));
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
@@ -79,15 +83,17 @@ export default function MediaDropzone({
     for (const asset of assetsRef.current) if (asset.kind === "pending") URL.revokeObjectURL(asset.previewUrl);
   }, []);
 
-  useEffect(() => {
+  function syncFiles(next: DropzoneAsset[]) {
     if (!inputRef.current || typeof DataTransfer === "undefined") return;
     const transfer = new DataTransfer();
-    for (const asset of assets) if (asset.kind === "pending") transfer.items.add(asset.file);
+    for (const asset of next) if (asset.kind === "pending") transfer.items.add(asset.file);
     inputRef.current.files = transfer.files;
-  }, [assets]);
+  }
 
   function commit(next: DropzoneAsset[]) {
+    syncFiles(next);
     setAssets(next);
+    field.changed();
     onChange?.(publicAssets(next));
   }
 
@@ -98,13 +104,15 @@ export default function MediaDropzone({
 
   function addFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
+    // Restore the last accepted selection if the native picker supplied a rejected replacement.
+    syncFiles(assets);
     if (!files.length) return;
     setError("");
 
     const validFiles: File[] = [];
     for (const file of files) {
       const type = file.type.startsWith("image/") ? "image" : file.type.startsWith("video/") ? "video" : null;
-      if (!type || (accept !== "both" && accept !== type)) {
+      if (!file.size || !type || !acceptMap[accept].split(",").includes(file.type)) {
         reportError(accept === "image" ? "Choose an image file." : accept === "video" ? "Choose an MP4, MOV, or WebM video." : "Choose a supported image or video.");
         continue;
       }
@@ -142,6 +150,7 @@ export default function MediaDropzone({
   }
 
   function remove(index: number) {
+    setError("");
     const removed = assets[index];
     if (removed?.kind === "pending") URL.revokeObjectURL(removed.previewUrl);
     commit(assets.filter((_, assetIndex) => assetIndex !== index));
@@ -175,7 +184,11 @@ export default function MediaDropzone({
       <input name={`${name}Order`} type="hidden" value={JSON.stringify(serializedOrder)} />
 
       <button
-        className={`group flex min-h-28 w-full items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-5 text-left transition ${dragging ? "border-amber-600 bg-amber-50 ring-2 ring-amber-100" : "border-zinc-300 bg-zinc-50 hover:border-amber-500 hover:bg-amber-50/40"}`}
+        aria-label={`Choose files for ${label}`}
+        data-invalid={error ? true : field.attributes["aria-invalid"]}
+        aria-describedby={error ? errorId : field.attributes["aria-describedby"]}
+        className={cn("group flex min-h-28 w-full scroll-mb-48 items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-5 text-left focus-visible:outline-2 focus-visible:outline-amber-700 data-[invalid=true]:border-red-700",
+          dragging ? "border-amber-600 bg-amber-50 ring-2 ring-amber-100" : "border-zinc-300 bg-zinc-50 hover:border-amber-500 hover:bg-amber-50/40")}
         onClick={() => inputRef.current?.click()}
         onDragEnter={(event) => { event.preventDefault(); setDragging(true); }}
         onDragLeave={(event) => { event.preventDefault(); setDragging(false); }}
@@ -183,7 +196,7 @@ export default function MediaDropzone({
         onDrop={(event) => { event.preventDefault(); setDragging(false); addFiles(event.dataTransfer.files); }}
         type="button"
       >
-        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-zinc-500 shadow-sm ring-1 ring-zinc-200 transition group-hover:text-amber-700">
+        <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-white text-zinc-500 shadow-sm ring-1 ring-zinc-200 group-hover:text-amber-700">
           {accept === "image" ? <ImagePlus size={20} /> : <UploadCloud size={20} />}
         </span>
         <span className="min-w-0">
@@ -216,8 +229,8 @@ export default function MediaDropzone({
         </div>
       ) : null}
 
-      <input className="sr-only" accept={acceptMap[accept]} multiple={multiple} name={`${name}Files`} onChange={(event) => { if (event.target.files) addFiles(event.target.files); }} ref={inputRef} type="file" />
-      {error ? <p className="mt-2 text-xs font-medium text-red-600" role="alert">{error}</p> : null}
+      <input hidden {...field.attributes} aria-label={label} accept={acceptMap[accept]} multiple={multiple} name={`${name}Files`} onChange={(event) => { if (event.target.files) addFiles(event.target.files); }} ref={inputRef} type="file" />
+      {error ? <p id={errorId} className="mt-2 text-sm font-medium text-red-700" role="alert">{error}</p> : field.error}
     </div>
   );
 }

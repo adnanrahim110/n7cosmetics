@@ -123,7 +123,7 @@ export async function getStorefrontProductLabels(): Promise<Record<string, Store
        EXISTS (
          SELECT 1 FROM product_collections pc
          INNER JOIN collections c ON c.id = pc.collection_id
-         WHERE pc.product_id = p.id AND c.slug = 'recreations'
+         WHERE pc.product_id = p.id AND c.storefront_template = 'recreations'
        ) AS is_recreation
      FROM products p WHERE ${visibleProductSql} AND p.product_type = 'STANDARD'`,
   );
@@ -176,13 +176,13 @@ export async function getStorefrontProduct(slug: string, expectedType: "STANDARD
           FROM product_collections pc
           INNER JOIN collections col ON col.id = pc.collection_id AND col.status = 'ACTIVE'
           WHERE pc.product_id = p.id
-          ORDER BY FIELD(col.slug, 'n7', 'bundles', 'premium-collection', 'recreations', 'yusuf-bhai-originals', 'sale'), pc.sort_order, col.id
+          ORDER BY FIELD(col.storefront_template, 'n7', 'premium-collection', 'recreations', 'yusuf-bhai-originals', 'standard'), col.sort_order, pc.sort_order, col.id
           LIMIT 1) AS collection_slug,
          (SELECT col.name
           FROM product_collections pc
           INNER JOIN collections col ON col.id = pc.collection_id AND col.status = 'ACTIVE'
           WHERE pc.product_id = p.id
-          ORDER BY FIELD(col.slug, 'n7', 'bundles', 'premium-collection', 'recreations', 'yusuf-bhai-originals', 'sale'), pc.sort_order, col.id
+          ORDER BY FIELD(col.storefront_template, 'n7', 'premium-collection', 'recreations', 'yusuf-bhai-originals', 'standard'), col.sort_order, pc.sort_order, col.id
           LIMIT 1) AS collection_name,
          v.title AS variant_title, v.sku, v.price_pence, v.compare_at_price_pence,
          v.stock_on_hand, v.weight_grams

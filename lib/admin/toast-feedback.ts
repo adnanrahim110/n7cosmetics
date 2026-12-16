@@ -73,7 +73,7 @@ export function resolveAdminToastFeedback(pathname: string, query: URLSearchPara
     }
   }
 
-  if (pathname === "/admin/categories") {
+  if (/^\/admin\/categories(?:\/\d+)?$/.test(pathname)) {
     add("saved", { type: "success", title: "Category saved", description: "Your category changes are now available in admin." });
     const error = query.get("error");
     const errors: Record<string, ToastCopy> = {

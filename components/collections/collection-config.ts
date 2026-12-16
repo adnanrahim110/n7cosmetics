@@ -1,4 +1,4 @@
-import type { CollectionSlug } from "../../content/collections";
+import type { CollectionTemplate } from "../../content/collections";
 import { collectionPageSize } from "@/lib/commerce/collection-pagination";
 
 export const collectionEase = [0.22, 1, 0.36, 1] as const;
@@ -41,7 +41,7 @@ export const productMatchesPriceBand = (
   return price > 40;
 };
 
-export const collectionDesigns: Record<CollectionSlug, CollectionDesign> = {
+export const collectionDesigns: Record<Exclude<CollectionTemplate, "standard"> | "sale" | "bundles", CollectionDesign> = {
   n7: {
     accent: "#d1a15f",
     accentClass: "text-[#d1a15f]",
@@ -115,6 +115,11 @@ export const collectionDesigns: Record<CollectionSlug, CollectionDesign> = {
     nextLabel: "Return to the originals",
   },
 };
+
+export function collectionDesign(template: CollectionTemplate): CollectionDesign {
+  if (template !== "standard") return collectionDesigns[template];
+  return { ...collectionDesigns.n7, code: "N7 / COLLECTION" };
+}
 
 export const formatCollectionPrice = (price: number) =>
   new Intl.NumberFormat("en-GB", {

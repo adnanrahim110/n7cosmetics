@@ -55,8 +55,7 @@ export default function CollectionCatalog({
   const usesInfiniteScroll = !usesPagination && collection.products.length > productBatchSize;
   const showCollectionControls =
     collection.products.length >= 12 &&
-    collection.slug !== "bundles" &&
-    collection.slug !== "sale";
+    !isBundle;
   const detail = collection.pageConfiguration.detail;
 
   const categories = useMemo(
@@ -170,26 +169,18 @@ export default function CollectionCatalog({
               />
               {detail.eyebrow}
             </span>
-            <Title className="uppercase text-[#1d1814]" text={detail.title} tone="custom" />
+            <Title className="wrap-anywhere uppercase text-[#1d1814]" text={detail.title} tone="custom" />
           </div>
-          <motion.div
-            initial={{ opacity: 0, y: shouldReduceMotion ? 0 : 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true }}
-            transition={{
-              duration: shouldReduceMotion ? 0 : 0.85,
-              delay: shouldReduceMotion ? 0 : 0.1,
-              ease: collectionEase,
-            }}
-            className="lg:justify-self-end lg:text-right"
-          >
-            <p className="max-w-xl font-heading text-xl italic text-[#3b2e24]/66 sm:text-xl">
-              &ldquo;{detail.description}&rdquo;
-            </p>
-            <p className="mt-4 text-[8px] font-semibold uppercase tracking-[0.26em] text-black/32">
+          <div className="wrap-anywhere lg:justify-self-end lg:text-right">
+            {detail.description && (
+              <p className="max-w-xl font-heading text-xl italic text-[#3b2e24]/80">
+                &ldquo;{detail.description}&rdquo;
+              </p>
+            )}
+            <p className="mt-4 text-[8px] font-semibold uppercase tracking-[0.26em] text-black/64">
               {detail.credit}
             </p>
-          </motion.div>
+          </div>
         </div>
 
         {collection.categories?.length ? (
@@ -316,7 +307,7 @@ export default function CollectionCatalog({
         </AnimatePresence>
 
         {usesPagination && pagination ? (
-          <CollectionPagination pagination={pagination} pathname="/recreations" />
+          <CollectionPagination pagination={pagination} pathname={`/${collection.slug}`} />
         ) : <CollectionLoadingControls
           usesInfiniteScroll={usesInfiniteScroll}
           visibleCount={visibleCount}

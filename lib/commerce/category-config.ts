@@ -1,13 +1,13 @@
-// These collections have storefront pages for standard products.
-// Bundles have their own product routes and catalog manager.
-export const categoryCollectionSlugs = [
-  "n7", "recreations", "yusuf-bhai-originals", "premium-collection",
-] as const;
+// Top-level routes and legacy redirects take precedence over a collection.
+const reservedSlugs = new Set([
+  "admin", "api", "feeds", "media", "about", "blogs", "bundles", "cart",
+  "checkout", "contact", "newsletter", "official-uk-distributor", "privacy",
+  "products", "sale", "shipping-returns", "wishlist", "product", "product-category",
+  "home", "contact-us", "privacy-policy", "shipping-and-returns", "buy-5-get-1-free",
+]);
 
-export type CategoryCollectionSlug = (typeof categoryCollectionSlugs)[number];
-
-export function isCategoryCollectionSlug(value: string): value is CategoryCollectionSlug {
-  return (categoryCollectionSlugs as readonly string[]).includes(value);
+export function isCategoryCollectionSlug(value: string): boolean {
+  return value.length <= 190 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && !reservedSlugs.has(value);
 }
 
 export function categoryHref(collectionSlug: string, categorySlug: string): string {

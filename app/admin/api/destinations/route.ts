@@ -5,6 +5,7 @@ import { storefrontDestinations, type DestinationValue } from "@/lib/admin/desti
 import { getCurrentAdministrator } from "@/lib/auth/session";
 import { selectRows } from "@/lib/db/query";
 import { getAvailableSaleNavigationItems } from "@/lib/commerce/sales";
+import { listCollections } from "@/lib/commerce/collection-records";
 import { getAvailableCategoryLinks } from "@/lib/commerce/categories";
 
 interface ProductDestinationRow extends RowDataPacket {
@@ -27,7 +28,7 @@ export async function GET(request: Request) {
 
   const query = new URL(request.url).searchParams.get("q")?.trim().slice(0, 100).toLowerCase() ?? "";
   const pattern = `%${query}%`;
-  const [products, sales, categories] = await Promise.all([selectRows<ProductDestinationRow>(
+  const [products, sales, categories, collections] = await Promise.all([selectRows<ProductDestinationRow>(
     `SELECT p.name, p.slug, p.product_type, v.sku,
        (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) AS image_url
      FROM products p
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
      ORDER BY p.featured DESC, p.name
      LIMIT 12`,
     [query, pattern, pattern, pattern],
-  ), getAvailableSaleNavigationItems(), getAvailableCategoryLinks()]);
+  ), getAvailableSaleNavigationItems(), getAvailableCategoryLinks(), listCollections()]);
 
   const saleDestination: DestinationValue | null = sales.length ? {
     label: "Sale",
@@ -52,6 +53,10 @@ export async function GET(request: Request) {
 
   const destinations: DestinationValue[] = [
     ...storefrontDestinations.filter((destination) => matchesStatic(destination, query)),
+    ...collections.map((collection): DestinationValue => ({
+      label: collection.name, href: `/${collection.slug}`, kind: "page",
+      description: "Collection page", mediaUrl: collection.image_url,
+    })).filter((destination) => matchesStatic(destination, query)),
     ...(saleMatchesQuery && saleDestination ? [saleDestination] : []),
     ...categories.filter((category) => !query || `${category.name} ${category.collectionName} ${category.href}`.toLowerCase().includes(query)).map((category) => ({
       label: category.name,
@@ -66,7 +71,7 @@ export async function GET(request: Request) {
         : (product.sku ? `Product · ${product.sku}` : "Product page"),
       mediaUrl: product.image_url,
     })),
-  ].slice(0, 20);
+  ];
 
   return NextResponse.json({ destinations }, { headers: { "Cache-Control": "private, no-store" } });
 }

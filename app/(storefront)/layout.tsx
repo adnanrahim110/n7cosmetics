@@ -30,6 +30,7 @@ export default async function StorefrontLayout({
         <AppShell
           footerContent={content.footer}
           headerContent={content.header}
+          activeCollectionSlugs={content.activeCollectionSlugs}
           productLabels={productLabels}
           initialStock={stock}
           settings={settings}

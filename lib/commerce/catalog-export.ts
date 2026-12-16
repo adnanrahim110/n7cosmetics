@@ -40,7 +40,7 @@ export async function readCatalogExport(connection: PoolConnection): Promise<Cat
     p.name, p.product_code, p.slug, p.product_type, p.description, p.short_description, p.brand,
     v.sku, v.price_pence, v.title AS size,
     EXISTS (SELECT 1 FROM product_collections pc INNER JOIN collections collection ON collection.id = pc.collection_id
-      WHERE pc.product_id = p.id AND collection.slug = 'recreations') AS is_recreation,
+      WHERE pc.product_id = p.id AND collection.storefront_template = 'recreations') AS is_recreation,
     NOT EXISTS (SELECT 1 FROM bundle_items bi
       INNER JOIN product_variants component ON component.id = bi.component_variant_id
       WHERE bi.bundle_product_id = p.id AND NOT EXISTS
