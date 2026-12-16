@@ -43,6 +43,20 @@ async function run() {
     check(initial.products[unlimited.slug].availableQuantity === null && !initial.products[unlimited.slug].soldOut, "Untracked products remain available at zero stock");
     check(initial.products[bundle.slug].availableQuantity === 2, "Bundle availability reflects required component quantities");
 
+    await executeMutation("UPDATE products SET status='COMING_SOON' WHERE id=?", [amber.id]);
+    const previewItems = [{ slug: amber.slug, quantity: 1 }];
+    const preview = await getStorefrontStock(previewItems);
+    check(preview.products[amber.slug].comingSoon && !preview.products[amber.slug].soldOut && preview.limits[amber.slug] === 0,
+      "Coming soon products with stock remain visible and cannot be added");
+    check(preview.issues[0]?.code === "CART_CHANGED" && preview.products[bundle.slug].soldOut,
+      "Changing a product to coming soon invalidates existing carts and blocks its bundles");
+    await assert.rejects(calculateCartPricing({ items: previewItems }),
+      (error: unknown) => error instanceof CommerceError && error.code === "CART_CHANGED"); checks++;
+    await assert.rejects(calculateCartPricing({ items: [{ slug: bundle.slug, quantity: 1 }] }),
+      (error: unknown) => error instanceof CommerceError && error.code === "OUT_OF_STOCK"); checks++;
+    await executeMutation("UPDATE products SET status='ACTIVE' WHERE id=?", [amber.id]);
+    check((await getStorefrontStock(previewItems)).limits[amber.slug] === 5, "Launching restores the actual stock limit");
+
     const stockBefore = async () => Number((await selectOne<RowDataPacket>("SELECT stock_on_hand FROM product_variants WHERE id=?", [amber.variant]))?.stock_on_hand);
     const soldOutCart = await getStorefrontStock([{ slug: empty.slug, quantity: 1 }]);
     check(soldOutCart.issues[0]?.code === "OUT_OF_STOCK", "Add-to-cart validation rejects zero stock without changing inventory");

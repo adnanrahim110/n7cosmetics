@@ -130,7 +130,7 @@ export default function ProductCard({ product, variant = "standard", cartAction 
   const { isWishlisted, toggleWishlist, getStock } = useCommerce();
   const isBundle = variant === "bundle";
   const imageAspect = isBundle ? "aspect-video" : "aspect-4/5 card-desktop:aspect-3/4";
-  const soldOut = getStock(product.slug).soldOut;
+  const { soldOut, comingSoon } = getStock(product.slug);
   const [imageScope, animateImage] = useAnimate<HTMLDivElement>();
   const shouldReduceMotion = useReducedMotion();
   const slug = product.slug;
@@ -277,7 +277,7 @@ export default function ProductCard({ product, variant = "standard", cartAction 
             {product.price}
           </span>
         )}
-        {cartAction ? (
+        {cartAction && !comingSoon ? (
           <div className="pointer-events-auto mt-2 card-desktop:mt-0 card-desktop:w-full">{cartAction}</div>
         ) : (
           <CartAction

@@ -16,6 +16,19 @@ test("untracked inventory ignores zero stock while retaining the cart quantity c
   assert.deepEqual(stockAvailability({ ...bottle, trackInventory: false, stockOnHand: 0 }), { availableQuantity: null, maxQuantity: 99, soldOut: false });
 });
 
+test("coming soon stays distinct from sold out and blocks saved carts regardless of stock", () => {
+  for (const trackInventory of [true, false]) {
+    const preview = { ...bottle, comingSoon: true, trackInventory };
+    const items = [{ slug: preview.slug, quantity: 1 }];
+    const snapshot = inspectStock([preview], items);
+    assert.deepEqual(snapshot.products[preview.slug], { comingSoon: true, soldOut: false, maxQuantity: 0, availableQuantity: 0 });
+    assert.equal(snapshot.limits[preview.slug], 0);
+    assert.equal(snapshot.issues[0].code, "CART_CHANGED");
+    assert.match(snapshot.issues[0].message, /coming soon/i);
+    assert.equal(inspectStock([bottle], items).issues.length, 0);
+  }
+});
+
 test("bundles use the lower capacity of their own stock and each required component", () => {
   assert.equal(stockAvailability(bundle).availableQuantity, 2);
   assert.equal(stockAvailability({ ...bundle, stockOnHand: 1 }).availableQuantity, 1);

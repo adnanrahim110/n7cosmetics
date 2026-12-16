@@ -21,7 +21,7 @@ export function productStructuredData(product: StorefrontProduct | StorefrontBun
     ...(product.merchantIdentity?.gtin ? { gtin: product.merchantIdentity.gtin } : {}),
     ...(product.merchantIdentity?.mpn ? { mpn: product.merchantIdentity.mpn } : {}),
     offers: { "@type": "Offer", url, price: (product.pricePence / 100).toFixed(2), priceCurrency: "GBP",
-      availability: `https://schema.org/${available.soldOut ? "OutOfStock" : "InStock"}`, itemCondition: "https://schema.org/NewCondition" },
+      availability: `https://schema.org/${available.maxQuantity === 0 ? "OutOfStock" : "InStock"}`, itemCondition: "https://schema.org/NewCondition" },
     ...(reviews.totalReviews > 0 && reviews.averageRating >= 1 && reviews.averageRating <= 5 ? {
       aggregateRating: { "@type": "AggregateRating", ratingValue: reviews.averageRating.toFixed(2), reviewCount: reviews.totalReviews },
     } : {}),

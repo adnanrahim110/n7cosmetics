@@ -1,3 +1,4 @@
+import { visibleProductSql } from "@/lib/commerce/product-status";
 import type { RowDataPacket } from "mysql2/promise";
 import { NextResponse } from "next/server";
 import { selectRows } from "@/lib/db/query";
@@ -76,7 +77,7 @@ export async function GET(request: Request) {
          ORDER BY pi.sort_order, pi.id
          LIMIT 1
        )
-       WHERE p.status = 'ACTIVE'`,
+       WHERE ${visibleProductSql}`,
     );
 
     // Rank the complete visible catalog before limiting, so typo-only matches

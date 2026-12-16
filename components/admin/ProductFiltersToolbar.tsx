@@ -3,6 +3,7 @@
 import { LoaderCircle, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { productStatuses, productStatusLabels } from "@/lib/commerce/product-status";
 import CustomSelect, { type CustomSelectOption } from "./CustomSelect";
 import {
   hasActiveProductFilters,
@@ -34,6 +35,11 @@ interface FilterSelectProps {
   onChange: (value: string) => void;
   visibleLabel?: boolean;
 }
+
+const statusOptions = [
+  { value: "", label: "All statuses" },
+  ...productStatuses.map((value) => ({ value, label: productStatusLabels[value] })),
+];
 
 const filterParamNames = ["q", "status", "type", "audience", "category", "collection", "featured"] as const;
 const debounceMilliseconds = 400;
@@ -182,7 +188,7 @@ export default function ProductFiltersToolbar({ initialFilters, categories, coll
             {isWorking ? <LoaderCircle aria-hidden="true" className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-amber-700" size={16} /> : null}
           </label>
 
-          <FilterSelect label="Filter by status" onChange={(value) => applyFilter("status", value as ProductStatusFilter)} value={filters.status} widthClass="hidden w-36 md:block" options={[{ value: "", label: "All statuses" }, { value: "ACTIVE", label: "Active" }, { value: "DRAFT", label: "Draft" }, { value: "ARCHIVED", label: "Archived" }]} />
+          <FilterSelect label="Filter by status" onChange={(value) => applyFilter("status", value as ProductStatusFilter)} value={filters.status} widthClass="hidden w-36 md:block" options={statusOptions} />
           <FilterSelect label="Filter by category" onChange={(value) => applyFilter("categoryId", value)} value={filters.categoryId} widthClass="hidden w-44 lg:block" options={[{ value: "", label: "All categories" }, ...categories.map(option => ({ value: option.id, label: optionLabel(option, "ACTIVE") }))]} />
           <FilterSelect label="Filter by collection" onChange={(value) => applyFilter("collectionId", value)} value={filters.collectionId} widthClass="hidden w-44 xl:block" options={[{ value: "", label: "All collections" }, ...collections.map(option => ({ value: option.id, label: optionLabel(option, "ACTIVE") }))]} />
           <div className="hidden w-24 shrink-0 items-center justify-center text-xs text-zinc-500 2xl:flex" aria-live="polite">
@@ -236,7 +242,7 @@ export default function ProductFiltersToolbar({ initialFilters, categories, coll
 
           <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-5">
             <div className="grid gap-4">
-              <FilterSelect label="Status" onChange={(value) => updateAdvancedFilter("status", value as ProductStatusFilter)} value={advancedFilters.status} visibleLabel widthClass="w-full" options={[{ value: "", label: "All statuses" }, { value: "ACTIVE", label: "Active" }, { value: "DRAFT", label: "Draft" }, { value: "ARCHIVED", label: "Archived" }]} />
+              <FilterSelect label="Status" onChange={(value) => updateAdvancedFilter("status", value as ProductStatusFilter)} value={advancedFilters.status} visibleLabel widthClass="w-full" options={statusOptions} />
             </div>
             <FilterSelect label="Category" onChange={(value) => updateAdvancedFilter("categoryId", value)} value={advancedFilters.categoryId} visibleLabel widthClass="w-full" options={[{ value: "", label: "All categories" }, ...categories.map(option => ({ value: option.id, label: optionLabel(option, "ACTIVE") }))]} />
             <FilterSelect label="Collection" onChange={(value) => updateAdvancedFilter("collectionId", value)} value={advancedFilters.collectionId} visibleLabel widthClass="w-full" options={[{ value: "", label: "All collections" }, ...collections.map(option => ({ value: option.id, label: optionLabel(option, "ACTIVE") }))]} />

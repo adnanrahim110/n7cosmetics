@@ -1,3 +1,4 @@
+import { visibleProductSql } from "@/lib/commerce/product-status";
 import type { RowDataPacket } from "mysql2/promise";
 import { ArrowLeft, ArrowUpRight, Images, LayoutTemplate } from "lucide-react";
 import Link from "next/link";
@@ -46,7 +47,7 @@ export default async function StorefrontPageEditor({
          (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) AS image_url
        FROM products p
        LEFT JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1
-       WHERE p.status = 'ACTIVE'
+       WHERE ${visibleProductSql}
          ${target.saleId ? "AND EXISTS (SELECT 1 FROM sale_products sp WHERE sp.product_id = p.id AND sp.sale_id = ?)" : ""}
          ${target.categoryId ? "AND EXISTS (SELECT 1 FROM product_categories pc INNER JOIN categories c ON c.id = pc.category_id INNER JOIN product_collections pcl ON pcl.product_id = pc.product_id AND pcl.collection_id = c.collection_id WHERE pc.product_id = p.id AND c.id = ?)" : ""}
        ORDER BY p.name`,

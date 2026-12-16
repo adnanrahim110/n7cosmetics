@@ -5,6 +5,7 @@ import { productFormPath, productListPath, productListReturnTo, productListRetur
 import { resolveAdminToastFeedback } from "../lib/admin/toast-feedback";
 import { automatedProductSku } from "../lib/admin/product-identifiers";
 import { parseProductListFilters, productListFilterQuery } from "../lib/admin/product-list-filters";
+import { requiresLaunchStock } from "../lib/commerce/product-status";
 import { applyHeroProductPresentations, normalizeHeroProductPresentations } from "../lib/homepage/hero";
 import { faqLimits, faqsContentSchema, normalizeFaqsContent } from "../lib/homepage/faqs";
 import type { FaqsContent, HomepageProduct } from "../lib/homepage/types";
@@ -120,6 +121,16 @@ test("money conversion uses integer pence", () => {
 test("slugs are normalized and bounded", () => {
   assert.equal(slugify("  N7's Amber & Oud  "), "n7-s-amber-oud");
   assert.ok(slugify("x".repeat(300)).length <= 190);
+});
+
+test("coming soon is filterable and only requires positive stock when launched", () => {
+  const filters = parseProductListFilters({ status: "COMING_SOON" });
+  assert.equal(productListFilterQuery(filters).status, "COMING_SOON");
+  assert.equal(requiresLaunchStock("COMING_SOON", "ACTIVE"), true);
+  assert.equal(requiresLaunchStock("COMING_SOON", "COMING_SOON"), false);
+  assert.equal(requiresLaunchStock("ACTIVE", "ACTIVE"), false);
+  assert.equal(requiresLaunchStock("ACTIVE", "COMING_SOON"), false);
+  assert.equal(requiresLaunchStock(undefined, "DRAFT"), false);
 });
 
 test("product forms preserve the complete originating list query", () => {

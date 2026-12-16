@@ -1,5 +1,6 @@
 "use server";
 
+import { visibleProductSql } from "@/lib/commerce/product-status";
 import { formCheckbox, formString, formStringList } from "@/lib/admin/form";
 import {
   cleanupUnreferencedMediaUrls,
@@ -78,7 +79,7 @@ const detailSchema = z
       });
   });
 
-interface ActiveProductRow extends RowDataPacket {
+interface VisibleProductRow extends RowDataPacket {
   id: string;
 }
 interface SectionContentRow extends RowDataPacket {
@@ -89,15 +90,15 @@ function invalid(previousState: StorefrontPageFormState, message: string): Store
   return { revision: previousState.revision, status: "error", message };
 }
 
-async function validateActiveProductIds(
+async function validateVisibleProductIds(
   ids: string[],
   target: StorefrontPageEditorTarget,
 ): Promise<boolean> {
   if (!ids.length) return true;
   const placeholders = ids.map(() => "?").join(", ");
-  const rows = await selectRows<ActiveProductRow>(
+  const rows = await selectRows<VisibleProductRow>(
     `SELECT CAST(p.id AS CHAR) AS id FROM products p
-     WHERE p.status = 'ACTIVE' AND p.id IN (${placeholders})
+     WHERE ${visibleProductSql} AND p.id IN (${placeholders})
        ${target.saleId ? "AND EXISTS (SELECT 1 FROM sale_products sp WHERE sp.product_id = p.id AND sp.sale_id = ?)" : ""}
        ${target.categoryId ? "AND EXISTS (SELECT 1 FROM product_categories pc INNER JOIN categories c ON c.id = pc.category_id INNER JOIN product_collections pcl ON pcl.product_id = pc.product_id AND pcl.collection_id = c.collection_id WHERE pc.product_id = p.id AND c.id = ?)" : ""}`,
     target.saleId
@@ -193,8 +194,8 @@ export async function saveStorefrontPageHeroAction(
   if (!parsed.success) {
     return invalid(previousState, "Check the hero text, three highlights, and featured product selections.");
   }
-  if (!(await validateActiveProductIds(parsed.data.productIds, target))) {
-    return invalid(previousState, "Choose active products that belong to this page, then try again.");
+  if (!(await validateVisibleProductIds(parsed.data.productIds, target))) {
+    return invalid(previousState, "Choose storefront products that belong to this page, then try again.");
   }
   return saveSection(
     target,

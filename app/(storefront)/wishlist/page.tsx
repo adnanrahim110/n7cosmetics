@@ -17,7 +17,7 @@ function money(pence: number) {
 }
 
 export default function WishlistPage() {
-  const { wishlist, toggleWishlist } = useCommerce();
+  const { wishlist, toggleWishlist, getStock } = useCommerce();
 
   return (
     <div className="min-h-screen bg-[#f3eee5] pb-16 pt-40 text-[#1c1814] sm:pb-24 sm:pt-44">
@@ -50,7 +50,7 @@ export default function WishlistPage() {
                     <ProductCodeBar code={item.productCode} className="mb-2" />
                     <h2 className="break-words font-heading text-xl transition-colors group-hover:text-[#8d6745]">{item.name}</h2>
                     <p className="mt-1 text-sm text-black/45">{money(item.pricePence)}</p>
-                    <ProductStockStatus slug={item.slug} className="mt-2" />
+                    {!getStock(item.slug).comingSoon && <ProductStockStatus slug={item.slug} className="mt-2" />}
                   </div>
                   <button
                     aria-label={`Remove ${item.name} from wishlist`}

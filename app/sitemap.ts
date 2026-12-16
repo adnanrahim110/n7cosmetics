@@ -1,3 +1,4 @@
+import { visibleProductSql } from "@/lib/commerce/product-status";
 import type { MetadataRoute } from "next";
 import { listPublishedBlogRoutes } from "@/lib/blogs/storefront";
 import { getAvailableSaleNavigationItems } from "@/lib/commerce/sales";
@@ -50,7 +51,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   try {
     products = await selectRows<RowDataPacket & { slug: string; product_type: string; updated_at: Date }>(`SELECT p.slug, p.product_type, GREATEST(p.updated_at, v.updated_at) AS updated_at
       FROM products p JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
-      WHERE p.status = 'ACTIVE' AND EXISTS (SELECT 1 FROM product_images image WHERE image.product_id = p.id)`);
+      WHERE ${visibleProductSql} AND EXISTS (SELECT 1 FROM product_images image WHERE image.product_id = p.id)`);
   } catch { console.warn("Unable to load product routes for sitemap; continuing with core routes."); }
 
   const blogs = await listPublishedBlogRoutes().catch((error: unknown) => {

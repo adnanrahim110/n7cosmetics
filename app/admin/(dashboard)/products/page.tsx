@@ -106,7 +106,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
                   </td>
                   <td className="px-4 py-3"><StatusBadge status={product.status} /></td>
                   <td className="whitespace-nowrap px-4 py-3 text-zinc-600">{formatMoney(product.price_pence)}</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-zinc-600">{product.stock_on_hand ?? "—"}</td>
+                  <td className="whitespace-nowrap px-4 py-3 text-zinc-600">{product.status === "COMING_SOON" ? "—" : product.stock_on_hand ?? "—"}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       <Link aria-label={`View ${product.name} in storefront`} className="rounded-md p-2 text-zinc-500 hover:bg-zinc-100 hover:text-amber-700" href={`/products/${product.slug}`} target="_blank" title="View storefront"><Eye size={16} /></Link>

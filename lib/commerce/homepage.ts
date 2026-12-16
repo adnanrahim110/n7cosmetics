@@ -1,3 +1,4 @@
+import { visibleProductSql } from "./product-status";
 import { homeContent } from "@/content/home";
 import { productsContent } from "@/content/products";
 import { getAvailableSaleNavigationItems } from "@/lib/commerce/sales";
@@ -216,13 +217,13 @@ export async function getHomepageConfiguration(): Promise<HomepageConfiguration>
   ) {
     const [originals, recreations, weekly] = await Promise.all([
       selectRows<ProductIdRow>(
-        "SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.slug = 'yusuf-bhai-originals' AND p.status = 'ACTIVE' ORDER BY p.id LIMIT 8",
+        `SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.slug = 'yusuf-bhai-originals' AND ${visibleProductSql} ORDER BY p.id LIMIT 8`,
       ),
       selectRows<ProductIdRow>(
-        "SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.slug = 'recreations' AND p.status = 'ACTIVE' ORDER BY p.id LIMIT 10",
+        `SELECT CAST(p.id AS CHAR) AS id FROM products p INNER JOIN product_collections pc ON pc.product_id = p.id INNER JOIN collections c ON c.id = pc.collection_id WHERE c.slug = 'recreations' AND ${visibleProductSql} ORDER BY p.id LIMIT 10`,
       ),
       selectRows<ProductIdRow>(
-        "SELECT CAST(id AS CHAR) AS id FROM products WHERE status = 'ACTIVE' ORDER BY (name LIKE 'Devoir%') DESC, id LIMIT 1",
+        `SELECT CAST(id AS CHAR) AS id FROM products p WHERE ${visibleProductSql} ORDER BY (name LIKE 'Devoir%') DESC, id LIMIT 1`,
       ),
     ]);
     if (!config.hero.productIds.length)
@@ -242,7 +243,7 @@ async function productsByIds(ids: string[]): Promise<HomepageProduct[]> {
   if (!unique.length) return [];
   const placeholders = unique.map(() => "?").join(",");
   const rows = await selectRows<ProductRow>(
-    `SELECT CAST(p.id AS CHAR) AS id, p.slug, p.name, p.product_type, p.short_description, p.description, p.brand, p.inspired_by, p.product_code, p.audience, p.fragrance_notes_json, v.price_pence, v.title AS variant_title, i.url AS image_url, COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns} FROM products p INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 LEFT JOIN product_images i ON i.id = (SELECT pi.id FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) WHERE p.id IN (${placeholders}) AND p.status = 'ACTIVE'`,
+    `SELECT CAST(p.id AS CHAR) AS id, p.slug, p.name, p.product_type, p.short_description, p.description, p.brand, p.inspired_by, p.product_code, p.audience, p.fragrance_notes_json, v.price_pence, v.title AS variant_title, i.url AS image_url, COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns} FROM products p INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 LEFT JOIN product_images i ON i.id = (SELECT pi.id FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) WHERE p.id IN (${placeholders}) AND ${visibleProductSql}`,
     unique,
   );
   const mapped = new Map<string, HomepageProduct>(

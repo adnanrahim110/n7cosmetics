@@ -6,7 +6,7 @@ import { checkoutMoney } from "./styles";
 
 export default function CheckoutAssurances({ quote }: { quote: CheckoutQuote | null }) {
   const { cart, pricingError, pricingLoading, getStockIssue, getStock } = useCommerce();
-  const stockReady = !pricingLoading && !pricingError && cart.every((item) => !getStock(item.slug).soldOut && !getStockIssue(item.slug));
+  const stockReady = !pricingLoading && !pricingError && cart.every((item) => getStock(item.slug).maxQuantity > 0 && !getStockIssue(item.slug));
   const progress = quote?.deliveryProgress;
   const delivery = quote ? `${quote.shippingPence ? checkoutMoney(quote.shippingPence, quote.currency) : "Free"}${progress?.remainingPence ? ` · Free from ${checkoutMoney(progress.thresholdPence, quote.currency)}` : ""}` : "Calculated at checkout";
   return (

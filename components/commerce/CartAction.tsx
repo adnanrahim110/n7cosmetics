@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/cn";
 
 import type { CommerceProduct } from "./CommerceProvider";
 import { useCommerce } from "./CommerceProvider";
@@ -30,9 +31,25 @@ export default function CartAction({
   unavailableChildren,
 }: CartActionProps) {
   const { addToCart, isInCart, getStock, getCartLimit, cartBusy, hydrated } = useCommerce();
-  const soldOut = getStock(product.slug).soldOut;
+  const { soldOut, comingSoon } = getStock(product.slug);
   const maximum = getCartLimit(product.slug);
   const inCart = isInCart(product.slug);
+
+  if (comingSoon) {
+    return (
+      <button
+        type="button"
+        disabled
+        aria-label={`${product.name} is coming soon`}
+        className={cn(
+          className,
+          "cursor-not-allowed border border-[#967C55]/50 bg-[#eee5d8] text-[#644422] hover:bg-[#eee5d8] hover:text-[#644422] active:bg-[#eee5d8] disabled:opacity-100",
+        )}
+      >
+        Coming Soon
+      </button>
+    );
+  }
 
   if (inCart) {
     return (

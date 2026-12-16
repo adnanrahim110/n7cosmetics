@@ -30,7 +30,9 @@ export async function generateMetadata({
     product.seoDescription ??
     product.shortDescription ??
     product.description ??
-    `Explore ${product.name}, available from N7 Cosmetics in the UK.`;
+    (product.comingSoon
+      ? `Explore ${product.name}, coming soon to N7 Cosmetics in the UK.`
+      : `Explore ${product.name}, available from N7 Cosmetics in the UK.`);
   const image = product.images[0];
   return pageMetadata({
     title: product.seoTitle ?? `${product.name} | N7 Cosmetics`,

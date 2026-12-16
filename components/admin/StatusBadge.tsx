@@ -1,5 +1,6 @@
 const statusStyles: Record<string, string> = {
   ACTIVE: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  COMING_SOON: "bg-amber-50 text-amber-800 ring-amber-200",
   PUBLISHED: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   PAID: "bg-emerald-50 text-emerald-700 ring-emerald-200",
   DELIVERED: "bg-emerald-50 text-emerald-700 ring-emerald-200",

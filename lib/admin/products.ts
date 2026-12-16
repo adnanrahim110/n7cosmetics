@@ -1,12 +1,13 @@
 import type { RowDataPacket } from "mysql2/promise";
 import { selectOne, selectRows } from "@/lib/db/query";
 import type { ProductListFilters } from "@/lib/admin/product-list-filters";
+import type { ProductStatus } from "../commerce/product-status";
 
 export interface ProductListRow extends RowDataPacket {
   id: string;
   name: string;
   slug: string;
-  status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  status: ProductStatus;
   product_type: "STANDARD" | "BUNDLE";
   brand: string | null;
   inspired_by: string | null;
@@ -53,7 +54,7 @@ export interface ProductFormRecord extends RowDataPacket {
   name: string;
   slug: string;
   product_type: "STANDARD" | "BUNDLE";
-  status: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  status: ProductStatus;
   short_description: string | null;
   description: string | null;
   brand: string | null;

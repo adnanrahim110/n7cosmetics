@@ -1,3 +1,4 @@
+import { visibleProductSql } from "@/lib/commerce/product-status";
 import type { RowDataPacket } from "mysql2/promise";
 import { NextResponse } from "next/server";
 import { storefrontDestinations, type DestinationValue } from "@/lib/admin/destination";
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
        (SELECT pi.url FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1) AS image_url
      FROM products p
      LEFT JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1
-     WHERE p.status = 'ACTIVE'
+     WHERE ${visibleProductSql}
        AND (? = '' OR LOWER(p.name) LIKE ? OR LOWER(p.slug) LIKE ? OR LOWER(COALESCE(v.sku, '')) LIKE ?)
      ORDER BY p.featured DESC, p.name
      LIMIT 12`,

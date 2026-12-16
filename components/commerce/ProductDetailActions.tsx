@@ -34,7 +34,7 @@ export default function ProductDetailActions({
     cartBusy,
     hydrated,
   } = useCommerce();
-  const soldOut = getStock(product.slug).soldOut;
+  const { soldOut, comingSoon } = getStock(product.slug);
   const maximum = getCartLimit(product.slug);
   const selectedQuantity = walletBusy ? quantity : Math.min(quantity, Math.max(1, maximum));
   const wishlisted = isWishlisted(product.slug);
@@ -43,49 +43,56 @@ export default function ProductDetailActions({
     style: "currency",
     currency: "GBP",
   }).format((product.pricePence * selectedQuantity) / 100);
-  const actionClass =
-    "order-3 col-span-2 flex min-h-12 min-w-0 items-center justify-center gap-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors focus-visible:ring-2 focus-visible:ring-[#78552f] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:order-none sm:col-span-1";
+  const actionClass = cn(
+    "flex min-h-12 min-w-0 items-center justify-center gap-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition-colors focus-visible:ring-2 focus-visible:ring-[#78552f] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+    !comingSoon && "order-3 col-span-2 sm:order-none sm:col-span-1",
+  );
   return (
     <>
       <div className="mt-5" ref={actionsRef}>
-        <div className="grid grid-cols-[minmax(0,1fr)_3rem] items-start gap-3 sm:grid-cols-[auto_minmax(0,1fr)_3rem]">
-          <div
-            aria-label="Product quantity"
-            className="flex min-h-12 w-fit items-center overflow-hidden border border-stone-900/20"
-          >
-            <button
-              aria-label="Decrease quantity"
-              className="grid min-h-11 w-11 place-items-center text-stone-900 transition-colors hover:bg-stone-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-700 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
-              disabled={quantityDisabled || selectedQuantity <= 1}
-              onClick={() => setQuantity(selectedQuantity - 1)}
-              type="button"
+        <div className={cn(
+          "grid grid-cols-[minmax(0,1fr)_3rem] items-start gap-3",
+          !comingSoon && "sm:grid-cols-[auto_minmax(0,1fr)_3rem]",
+        )}>
+          {!comingSoon && (
+            <div
+              aria-label="Product quantity"
+              className="flex min-h-12 w-fit items-center overflow-hidden border border-stone-900/20"
             >
-              <Minus aria-hidden="true" size={16} />
-            </button>
-            <input
-              aria-label="Quantity"
-              className="min-h-11 w-10 appearance-none bg-transparent text-center text-sm text-stone-900 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-700 disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-              disabled={quantityDisabled}
-              max={maximum}
-              min={1}
-              onChange={(event) => {
-                const next = Number(event.target.value);
-                if (Number.isFinite(next))
-                  setQuantity(Math.max(1, Math.min(maximum, Math.floor(next))));
-              }}
-              type="number"
-              value={selectedQuantity}
-            />
-            <button
-              aria-label="Increase quantity"
-              className="grid min-h-11 w-11 place-items-center text-stone-900 transition-colors hover:bg-stone-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-700 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
-              disabled={quantityDisabled || selectedQuantity >= maximum}
-              onClick={() => setQuantity(selectedQuantity + 1)}
-              type="button"
-            >
-              <Plus aria-hidden="true" size={16} />
-            </button>
-          </div>
+              <button
+                aria-label="Decrease quantity"
+                className="grid min-h-11 w-11 place-items-center text-stone-900 transition-colors hover:bg-stone-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-700 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+                disabled={quantityDisabled || selectedQuantity <= 1}
+                onClick={() => setQuantity(selectedQuantity - 1)}
+                type="button"
+              >
+                <Minus aria-hidden="true" size={16} />
+              </button>
+              <input
+                aria-label="Quantity"
+                className="min-h-11 w-10 appearance-none bg-transparent text-center text-sm text-stone-900 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-700 disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                disabled={quantityDisabled}
+                max={maximum}
+                min={1}
+                onChange={(event) => {
+                  const next = Number(event.target.value);
+                  if (Number.isFinite(next))
+                    setQuantity(Math.max(1, Math.min(maximum, Math.floor(next))));
+                }}
+                type="number"
+                value={selectedQuantity}
+              />
+              <button
+                aria-label="Increase quantity"
+                className="grid min-h-11 w-11 place-items-center text-stone-900 transition-colors hover:bg-stone-200 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-stone-700 disabled:cursor-not-allowed disabled:opacity-40 motion-reduce:transition-none"
+                disabled={quantityDisabled || selectedQuantity >= maximum}
+                onClick={() => setQuantity(selectedQuantity + 1)}
+                type="button"
+              >
+                <Plus aria-hidden="true" size={16} />
+              </button>
+            </div>
+          )}
           <CartAction
             className={cn(
               actionClass,
@@ -146,7 +153,7 @@ export default function ProductDetailActions({
             />
           </button>
         </div>
-        {paymentEnabled ? (
+        {paymentEnabled && !comingSoon ? (
           <ProductExpressPayment
             slug={product.slug}
             quantity={selectedQuantity}
@@ -158,11 +165,13 @@ export default function ProductDetailActions({
           />
         ) : null}
       </div>
-      <StickyProductPurchase
-        product={product}
-        quantity={selectedQuantity}
-        target={actionsRef}
-      />
+      {!comingSoon && (
+        <StickyProductPurchase
+          product={product}
+          quantity={selectedQuantity}
+          target={actionsRef}
+        />
+      )}
     </>
   );
 }

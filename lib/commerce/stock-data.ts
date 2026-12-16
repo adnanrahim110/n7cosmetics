@@ -1,9 +1,11 @@
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { selectRows } from "../db/query";
 import { hasDatabaseConfig } from "../env";
+import { visibleProductSql } from "./product-status";
 import { inspectStock, type StockItem, type StockProduct, type StockComponent } from "./stock";
 
 interface ProductRow extends RowDataPacket {
+  status: "ACTIVE" | "COMING_SOON";
   product_id: string; variant_id: string; product_type: "STANDARD" | "BUNDLE";
   slug: string; product_name: string; stock_on_hand: number; track_inventory: number;
 }
@@ -25,9 +27,9 @@ export async function getStockProducts(slugs?: readonly string[], connection?: P
   ), 0)` : "v.stock_on_hand";
   const reservationParams = reservationKey ? [reservationKey] : [];
   const rows = await selectRows<ProductRow>(`SELECT CAST(p.id AS CHAR) AS product_id, CAST(v.id AS CHAR) AS variant_id,
-    p.slug, p.name AS product_name, p.product_type, p.track_inventory, ${stockSql} AS stock_on_hand
+    p.slug, p.name AS product_name, p.product_type, p.status, p.track_inventory, ${stockSql} AS stock_on_hand
     FROM products p INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
-    WHERE p.status = 'ACTIVE' ${slugs ? `AND p.slug IN (${slugs.map(() => "?").join(",")})` : ""}`, [...reservationParams, ...(slugs ?? [])], connection);
+    WHERE ${visibleProductSql} ${slugs ? `AND p.slug IN (${slugs.map(() => "?").join(",")})` : ""}`, [...reservationParams, ...(slugs ?? [])], connection);
   const bundleIds = rows.filter((row) => row.product_type === "BUNDLE").map((row) => row.product_id);
   const components = bundleIds.length ? await selectRows<ComponentRow>(`SELECT CAST(bi.bundle_product_id AS CHAR) AS bundle_product_id,
     CAST(bi.component_variant_id AS CHAR) AS variant_id, p.name AS product_name, bi.quantity, ${stockSql} AS stock_on_hand, p.track_inventory,
@@ -43,6 +45,7 @@ export async function getStockProducts(slugs?: readonly string[], connection?: P
     byBundle.set(component.bundle_product_id, list);
   }
   return rows.map((row) => ({ slug: row.slug, name: row.product_name, variantId: row.variant_id, productType: row.product_type,
+    comingSoon: row.status === "COMING_SOON",
     stockOnHand: Number(row.stock_on_hand), trackInventory: Boolean(row.track_inventory), components: byBundle.get(row.product_id) ?? [] }));
 }
 

@@ -20,12 +20,14 @@ export default function ProductReviews({
   productSlug,
   productName,
   summary,
+  canReview = true,
   embedded = false,
 }: {
   productId: string;
   productSlug: string;
   productName: string;
   summary: ProductReviewSummary;
+  canReview?: boolean;
   embedded?: boolean;
 }) {
   return (
@@ -192,7 +194,7 @@ export default function ProductReviews({
               </article>
             ))}
           </div>
-        ) : (
+        ) : canReview ? (
           <div className="flex items-center justify-center gap-3 py-8 text-left">
             <Star
               className="shrink-0 text-[#ad8b62]"
@@ -208,31 +210,33 @@ export default function ProductReviews({
               </p>
             </div>
           </div>
-        )}
+        ) : null}
 
-        <Accordion
-          className="border-t border-black/10"
-          open
-          summaryClassName="flex min-h-14 items-center justify-between gap-3 py-3 text-sm font-semibold transition-colors hover:text-[#8d6745] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8d6745]"
-          summary={
-            <>
-              Write a review
-              <ChevronDown
-                aria-hidden="true"
-                className="shrink-0 transition-transform duration-300 ease-in-out group-open:rotate-180 motion-reduce:transition-none"
-                size={18}
+        {canReview && (
+          <Accordion
+            className="border-t border-black/10"
+            open
+            summaryClassName="flex min-h-14 items-center justify-between gap-3 py-3 text-sm font-semibold transition-colors hover:text-[#8d6745] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#8d6745]"
+            summary={
+              <>
+                Write a review
+                <ChevronDown
+                  aria-hidden="true"
+                  className="shrink-0 transition-transform duration-300 ease-in-out group-open:rotate-180 motion-reduce:transition-none"
+                  size={18}
+                />
+              </>
+            }
+          >
+            <div className="border-t border-black/10 py-5 sm:py-6">
+              <ReviewForm
+                productId={productId}
+                productName={productName}
+                productSlug={productSlug}
               />
-            </>
-          }
-        >
-          <div className="border-t border-black/10 py-5 sm:py-6">
-            <ReviewForm
-              productId={productId}
-              productName={productName}
-              productSlug={productSlug}
-            />
-          </div>
-        </Accordion>
+            </div>
+          </Accordion>
+        )}
       </div>
     </section>
   );

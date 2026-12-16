@@ -1,3 +1,4 @@
+import { visibleProductSql } from "./product-status";
 import { productCardColumns, productCardDetails, type ProductCardRow, type ProductCardDetails } from "./product-card";
 import type { RowDataPacket } from "mysql2/promise";
 import { selectOne, selectRows } from "@/lib/db/query";
@@ -23,6 +24,7 @@ export interface StorefrontProductVideo {
 }
 
 export interface StorefrontProduct {
+  comingSoon?: boolean;
   merchantIdentity?: MerchantIdentity;
   id: string;
   productType: "STANDARD" | "BUNDLE";
@@ -73,6 +75,7 @@ export interface StorefrontRelatedProduct extends ProductCardDetails {
 }
 
 interface StorefrontProductRow extends RowDataPacket {
+  status: "ACTIVE" | "COMING_SOON";
   id: string;
   product_type: "STANDARD" | "BUNDLE";
   variant_id: string;
@@ -118,7 +121,7 @@ export async function getStorefrontProductLabels(): Promise<Record<string, Store
          INNER JOIN collections c ON c.id = pc.collection_id
          WHERE pc.product_id = p.id AND c.slug = 'recreations'
        ) AS is_recreation
-     FROM products p WHERE p.status = 'ACTIVE' AND p.product_type = 'STANDARD'`,
+     FROM products p WHERE ${visibleProductSql} AND p.product_type = 'STANDARD'`,
   );
   return Object.fromEntries(rows.map((row) => [row.slug, {
     productCode: row.product_code,
@@ -161,7 +164,7 @@ function noteGroupsFromJson(value: unknown): ProductNoteGroups {
 export async function getStorefrontProduct(slug: string, expectedType: "STANDARD" | "BUNDLE" = "STANDARD"): Promise<StorefrontProduct | null> {
   if (hasDatabaseConfig()) {
     const row = await selectOne<StorefrontProductRow>(
-      `SELECT CAST(p.id AS CHAR) AS id, CAST(v.id AS CHAR) AS variant_id, p.product_type, p.slug, p.name,
+      `SELECT CAST(p.id AS CHAR) AS id, CAST(v.id AS CHAR) AS variant_id, p.product_type, p.status, p.slug, p.name,
          p.short_description, p.description, p.brand, p.inspired_by, p.product_code, p.audience,
          p.fragrance_notes_json, p.scent_profile_json, p.seo_title, p.seo_description, p.track_inventory,
          (SELECT col.slug
@@ -180,7 +183,7 @@ export async function getStorefrontProduct(slug: string, expectedType: "STANDARD
          v.stock_on_hand, v.weight_grams
        FROM products p
        INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
-       WHERE p.slug = ? AND p.status = 'ACTIVE' AND p.product_type = ?
+       WHERE p.slug = ? AND ${visibleProductSql} AND p.product_type = ?
        LIMIT 1`,
       [slug, expectedType],
     );
@@ -202,6 +205,7 @@ export async function getStorefrontProduct(slug: string, expectedType: "STANDARD
       merchantIdentity,
       id: row.id,
       productType: row.product_type,
+      comingSoon: row.status === "COMING_SOON",
       variantId: row.variant_id,
       variantTitle: row.variant_title,
       sku: row.sku,
@@ -263,7 +267,7 @@ export async function getRelatedStorefrontProducts(
      INNER JOIN product_images image ON image.id = (
        SELECT pi.id FROM product_images pi WHERE pi.product_id = p.id ORDER BY pi.sort_order, pi.id LIMIT 1
      )
-     WHERE p.id != ? AND p.status = 'ACTIVE' AND p.product_type = 'STANDARD'
+     WHERE p.id != ? AND ${visibleProductSql} AND p.product_type = 'STANDARD'
      ORDER BY relevance_score DESC, (p.audience = ?) DESC, p.featured DESC, p.updated_at DESC, p.id DESC
      LIMIT 8`,
     [productId, productId, productId, audience],

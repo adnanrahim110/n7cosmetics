@@ -82,6 +82,7 @@ export default function ProductInformation({
                 productName={product.name}
                 productSlug={product.slug}
                 summary={reviews}
+                canReview={!product.comingSoon}
                 embedded
               />
             ),

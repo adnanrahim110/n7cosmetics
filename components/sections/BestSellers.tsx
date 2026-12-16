@@ -12,7 +12,7 @@ export default function BestSellers({
   const { getStock } = useCommerce();
   if (!products.length) return null;
   const availableProducts = products.filter(
-    (product) => getStock(product.slug).soldOut === false,
+    (product) => getStock(product.slug).maxQuantity > 0,
   );
   const recreations = availableProducts.filter(
     (product) => product.isRecreation,

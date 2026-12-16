@@ -8,6 +8,9 @@ import { showAdminToast } from "@/components/admin/AdminToastProvider";
 import CustomSelect from "@/components/admin/CustomSelect";
 import MediaDropzone from "@/components/admin/MediaDropzone";
 import type { CatalogOption, ProductFormRecord } from "@/lib/admin/products";
+import { cn } from "@/lib/cn";
+import { requiresLaunchStock, type EditableProductStatus } from "@/lib/commerce/product-status";
+import ProductStatusSwitcher from "./ProductStatusSwitcher";
 import ScentProfileFields from "./ScentProfileFields";
 import { penceToPounds, slugify } from "@/lib/admin/form";
 
@@ -69,22 +72,15 @@ function structuredNotes(product: ProductFormRecord | null | undefined): Record<
   return empty;
 }
 
-function StatusToggle({ defaultActive }: { defaultActive: boolean }) {
-  const [active, setActive] = useState(defaultActive);
-  return (
-    <div className="flex items-center gap-3">
-      <input name="status" type="hidden" value={active ? "ACTIVE" : "DRAFT"} />
-      <button aria-checked={active} aria-label="Toggle product status" className={`relative h-7 w-12 rounded-full border p-0.5 shadow-inner transition ${active ? "border-emerald-700 bg-emerald-700" : "border-zinc-300 bg-zinc-200"}`} onClick={() => setActive((current) => !current)} role="switch" type="button">
-        <span className={`block size-5 rounded-full bg-white shadow-sm transition-transform ${active ? "translate-x-5" : "translate-x-0"}`} />
-      </button>
-      <span className="sm:min-w-20"><span className="block text-xs font-semibold text-zinc-900">{active ? "Active" : "Draft"}</span><span className="hidden text-[10px] text-zinc-500 sm:block">{active ? "Visible in store" : "Not published"}</span></span>
-    </div>
-  );
-}
-
 export default function ProductForm({ product, categories, collections, action, returnTo }: ProductFormProps) {
   const [state, formAction, pending] = useActionState(action, {});
   const shownError = useRef("");
+  const [status, setStatus] = useState<EditableProductStatus>(
+    product?.status === "ACTIVE" || product?.status === "COMING_SOON" ? product.status : "DRAFT",
+  );
+  const launching = requiresLaunchStock(product?.status, status);
+  const [stock, setStock] = useState(String(product?.stock_on_hand ?? 0));
+  const [launchStock, setLaunchStock] = useState("");
   const [name, setName] = useState(product?.name ?? "");
   const [shortDescription, setShortDescription] = useState(product?.short_description ?? "");
   const [inspiredBy, setInspiredBy] = useState(product?.inspired_by ?? "");
@@ -114,8 +110,26 @@ export default function ProductForm({ product, categories, collections, action, 
     showAdminToast({ id: `product-form:${state.error}`, type: "error", title: "The product wasn’t saved", description: state.error });
   }, [state.error]);
 
+  const stockField = (
+    <label className={cn(labelClass, launching && "min-w-0 flex-1 sm:max-w-40")}>
+      Stock on hand<span className="ml-1 text-red-600">*</span>
+      <input
+        className={cn(inputClass, "min-h-11 scroll-mb-48 motion-reduce:transition-none")}
+        name="stockOnHand"
+        type="number"
+        required
+        min={launching ? 1 : 0}
+        max={1000000}
+        placeholder={launching ? "At least 1" : undefined}
+        value={launching ? launchStock : stock}
+        onChange={(event) => (launching ? setLaunchStock : setStock)(event.target.value)}
+      />
+      <FieldError name="stockOnHand" state={state} />
+    </label>
+  );
+
   return (
-    <form action={formAction} className="mt-7 pb-28">
+    <form action={formAction} className={cn("mt-7 pb-44 sm:pb-28", launching && "pb-56 sm:pb-52 lg:pb-36")}>
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="space-y-6">
           <section className="space-y-5 rounded-xl border border-zinc-200 bg-white p-5 shadow-sm sm:p-6">
@@ -166,7 +180,9 @@ export default function ProductForm({ product, categories, collections, action, 
               <label className={labelClass}>Cost per item (£)<input className={inputClass} defaultValue={penceToPounds(product?.cost_pence)} inputMode="decimal" name="cost" placeholder="Optional" /><FieldError name="costPence" state={state} /></label>
               <label className={labelClass}>Size / option label<span className="ml-1 text-red-600">*</span><input className={inputClass} defaultValue={product?.variant_title ?? "100 ml"} maxLength={150} name="sizeLabel" placeholder="100 ml" required /><FieldError name="sizeLabel" state={state} /></label>
               <label className={labelClass}>Weight (grams)<input className={inputClass} defaultValue={product?.weight_grams ?? ""} min={1} name="weightGrams" placeholder="Optional" type="number" /><FieldError name="weightGrams" state={state} /></label>
-              <label className={labelClass}>Stock on hand<span className="ml-1 text-red-600">*</span><input className={inputClass} defaultValue={product?.stock_on_hand ?? 0} min={0} name="stockOnHand" required type="number" /><FieldError name="stockOnHand" state={state} /></label>
+              {status === "COMING_SOON" ? (
+                <p className="self-center text-sm text-amber-900">Visible on the storefront. Enter stock when you switch to Active to start selling.</p>
+              ) : !launching && stockField}
             </div>
           </section>
 
@@ -201,11 +217,15 @@ export default function ProductForm({ product, categories, collections, action, 
       </div>
 
       <div className="fixed bottom-0 left-0 right-0 z-30 border-t border-zinc-200 bg-white/95 px-3 py-3 shadow-[0_-8px_24px_rgba(0,0,0,0.06)] backdrop-blur sm:px-7 lg:left-[250px]">
-        <div className="mx-auto flex max-w-[1500px] items-center justify-between gap-4">
-          <StatusToggle defaultActive={product?.status === "ACTIVE"} />
-          <div className="flex items-center gap-2">
+        <div className={cn(
+          "mx-auto flex max-w-[1500px] flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+          launching && "sm:flex-col sm:items-stretch lg:flex-row lg:items-center",
+        )}>
+          <ProductStatusSwitcher value={status} onChange={setStatus} disabled={pending} />
+          <div className={cn("flex items-center gap-2", launching && "items-end sm:justify-end")}>
+            {launching && stockField}
             <Link className="hidden rounded-lg border border-zinc-300 bg-white px-4 py-2.5 text-sm font-semibold text-zinc-700 transition hover:bg-zinc-50 sm:inline-flex" href={returnTo}>Cancel</Link>
-            <button className="inline-flex min-w-32 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-zinc-950 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-zinc-800 disabled:cursor-wait disabled:opacity-60 sm:min-w-36 sm:px-5" disabled={pending} type="submit">{pending ? <LoaderCircle className="animate-spin" size={16} /> : <Save size={16} />}{pending ? "Saving…" : product ? "Update product" : "Create product"}</button>
+            <button className={cn("inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-zinc-950 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-zinc-950 disabled:cursor-wait disabled:opacity-60 sm:min-w-36 sm:px-5", !launching && "w-full sm:w-auto")} disabled={pending} type="submit">{pending ? <LoaderCircle className="animate-spin motion-reduce:animate-none" size={16} /> : <Save size={16} />}{pending ? "Saving…" : product ? "Update product" : "Create product"}</button>
           </div>
         </div>
       </div>

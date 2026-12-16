@@ -1,3 +1,4 @@
+import { visibleProductSql } from "./product-status";
 import { productCardColumns, productCardDetails, type ProductCardRow } from "./product-card";
 import type { RowDataPacket } from "mysql2/promise";
 import type { CollectionProduct, CollectionSlug } from "@/content/collections";
@@ -154,7 +155,7 @@ async function getProductsByIds(productIds: string[]): Promise<CollectionProduct
        COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns}
      FROM products p
      INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
-     WHERE p.status = 'ACTIVE'
+     WHERE ${visibleProductSql}
        AND EXISTS (SELECT 1 FROM product_images required_image WHERE required_image.product_id = p.id)
        AND p.id IN (${placeholders})`,
     productIds,
@@ -207,7 +208,7 @@ async function getCollectionProducts(slug: CollectionSlug, categoryId?: string):
           COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns}
         FROM products p
         INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
-        WHERE p.status = 'ACTIVE'
+        WHERE ${visibleProductSql}
           AND p.product_type = 'STANDARD'
           AND EXISTS (SELECT 1 FROM product_images required_image WHERE required_image.product_id = p.id)
           AND v.compare_at_price_pence IS NOT NULL
@@ -222,7 +223,7 @@ async function getCollectionProducts(slug: CollectionSlug, categoryId?: string):
           COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns}
         FROM product_collections pcl
         INNER JOIN collections col ON col.id = pcl.collection_id AND col.status = 'ACTIVE'
-        INNER JOIN products p ON p.id = pcl.product_id AND p.status = 'ACTIVE' AND p.product_type = 'STANDARD'
+        INNER JOIN products p ON p.id = pcl.product_id AND ${visibleProductSql} AND p.product_type = 'STANDARD'
         INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
         WHERE col.slug = ?
           ${categoryId ? "AND EXISTS (SELECT 1 FROM product_categories pc INNER JOIN categories c ON c.id = pc.category_id WHERE pc.product_id = p.id AND c.id = ? AND c.collection_id = col.id AND c.status = 'ACTIVE')" : ""}

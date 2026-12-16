@@ -1,3 +1,4 @@
+import { visibleProductSql } from "./product-status";
 import { productCardColumns, productCardDetails, type ProductCardRow } from "./product-card";
 import type { RowDataPacket } from "mysql2/promise";
 import type { CollectionProduct } from "@/content/collections";
@@ -158,7 +159,7 @@ export async function getActiveSalePage(
        (SELECT i.url FROM product_images i WHERE i.product_id = p.id ORDER BY i.sort_order, i.id LIMIT 1) AS image_url,
        COALESCE((SELECT AVG(pr.rating) FROM product_reviews pr WHERE pr.product_id = p.id AND pr.status = 'PUBLISHED'), 0) AS average_rating, ${productCardColumns}
      FROM sale_products sp
-     INNER JOIN products p ON p.id = sp.product_id AND p.status = 'ACTIVE' AND p.product_type = 'STANDARD'
+     INNER JOIN products p ON p.id = sp.product_id AND ${visibleProductSql} AND p.product_type = 'STANDARD'
      INNER JOIN product_variants v ON v.product_id = p.id AND v.is_default = 1 AND v.status = 'ACTIVE'
      WHERE sp.sale_id = ?
        AND EXISTS (SELECT 1 FROM product_images required_image WHERE required_image.product_id = p.id)

@@ -170,11 +170,13 @@ export default function ProductSummary({
         product={commerceProduct}
         paymentEnabled={paymentEnabled}
       />
-      <ProductDelivery
-        settings={settings}
-        shippingMethods={shippingMethods}
-        paymentEnabled={paymentEnabled}
-      />
+      {!product.comingSoon && (
+        <ProductDelivery
+          settings={settings}
+          shippingMethods={shippingMethods}
+          paymentEnabled={paymentEnabled}
+        />
+      )}
       <ProductAccordions />
     </div>
   );

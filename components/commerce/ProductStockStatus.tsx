@@ -5,12 +5,13 @@ import { cn } from "@/lib/cn";
 
 export function SoldOutBadge({ slug }: { slug: string }) {
   const { getStock } = useCommerce();
-  return getStock(slug).soldOut ? (
+  const { comingSoon, soldOut } = getStock(slug);
+  return comingSoon || soldOut ? (
     <span
       className="mb-3 inline-block border border-white/30 bg-[#1A1A1A]/85 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.16em] text-white"
       role="status"
     >
-      Sold Out
+      {comingSoon ? "Coming Soon" : "Sold Out"}
     </span>
   ) : null;
 }
@@ -28,6 +29,13 @@ export default function ProductStockStatus({
 }) {
   const { getStock } = useCommerce();
   const stock = getStock(slug);
+  if (stock.comingSoon) {
+    return soldOutOnly ? null : (
+      <span className={cn("block text-xs font-semibold text-[#78552f]", className)} aria-live="polite">
+        Coming Soon
+      </span>
+    );
+  }
   const low =
     !stock.soldOut &&
     stock.availableQuantity !== null &&

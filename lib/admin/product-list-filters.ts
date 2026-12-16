@@ -1,6 +1,7 @@
 import type { ProductListSearchParams } from "@/lib/admin/product-navigation";
+import { productStatuses } from "../commerce/product-status";
 
-export const PRODUCT_STATUS_FILTERS = ["DRAFT", "ACTIVE", "ARCHIVED"] as const;
+export const PRODUCT_STATUS_FILTERS = productStatuses;
 export const PRODUCT_TYPE_FILTERS = ["STANDARD", "BUNDLE"] as const;
 export const PRODUCT_AUDIENCE_FILTERS = ["MEN", "WOMEN", "UNISEX", "UNSPECIFIED"] as const;
 export const PRODUCT_FEATURED_FILTERS = ["yes", "no"] as const;

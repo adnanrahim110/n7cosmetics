@@ -4,6 +4,7 @@ import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { editableProductStatuses, requiresLaunchStock, type ProductStatus } from "@/lib/commerce/product-status";
 import { scentProfileSchema, scentProfileFormInput } from "@/lib/commerce/scent-profile";
 import { formCheckbox, formString, formStringList, isDatabaseId, nullableFormString, poundsToPence, slugify } from "@/lib/admin/form";
 import { cleanupUnreferencedMediaUrls, MediaUploadError, mergeMediaSubmission, removeStoredMediaFiles, storeMediaFiles, submittedMediaFiles, type StoredMediaAsset } from "@/lib/admin/media";
@@ -22,7 +23,7 @@ const noteListSchema = z.array(z.string().min(1).max(100)).max(20);
 const productInputSchema = z.object({
   name: z.string().min(2).max(190),
   productType: z.literal("STANDARD"),
-  status: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]),
+  status: z.enum(editableProductStatuses),
   shortDescription: z.string().max(500).nullable(),
   description: z.string().max(30000).nullable(),
   brand: z.string().max(150).nullable(),
@@ -59,6 +60,7 @@ export interface ProductActionState {
 }
 
 interface ExistingProductRow extends RowDataPacket {
+  status: ProductStatus;
   id: string;
   name: string;
   slug: string;
@@ -91,11 +93,13 @@ function parseNoteList(value: string): string[] {
 
 function parseProductForm(formData: FormData) {
   const pricePence = poundsToPence(formString(formData, "price"));
+  const status = formString(formData, "status");
+  const stock = formString(formData, "stockOnHand");
   const weight = formString(formData, "weightGrams");
   return productInputSchema.safeParse({
     name: formString(formData, "name"),
     productType: formString(formData, "productType"),
-    status: formString(formData, "status"),
+    status,
     shortDescription: nullableFormString(formData, "shortDescription"),
     description: nullableFormString(formData, "description"),
     brand: nullableFormString(formData, "brand"),
@@ -115,7 +119,7 @@ function parseProductForm(formData: FormData) {
     pricePence,
     compareAtPricePence: parseOptionalMoney(formString(formData, "compareAtPrice")),
     costPence: parseOptionalMoney(formString(formData, "cost")),
-    stockOnHand: Number(formString(formData, "stockOnHand")),
+    stockOnHand: status === "COMING_SOON" ? 0 : stock ? Number(stock) : undefined,
     weightGrams: weight ? Number(weight) : null,
     categoryIds: formStringList(formData, "categoryIds"),
     collectionIds: formStringList(formData, "collectionIds"),
@@ -148,7 +152,10 @@ function validationState(error: z.ZodError): ProductActionState {
   return { error: "Review the highlighted product details and try again.", fieldErrors: error.flatten().fieldErrors };
 }
 
+class LaunchStockError extends Error {}
+
 function databaseErrorState(error: unknown): ProductActionState {
+  if (error instanceof LaunchStockError) return { error: error.message, fieldErrors: { stockOnHand: [error.message] } };
   if (error instanceof CategoryAssignmentError) return { error: error.message, fieldErrors: { categoryIds: [error.message] } };
   if (error instanceof MediaUploadError) return { error: error.message };
   if (typeof error === "object" && error && "code" in error && error.code === "ER_DUP_ENTRY") {
@@ -216,7 +223,7 @@ export async function createProductAction(returnTo: string, _previousState: Prod
       const galleryUrls = mergeMediaSubmission(formData, "galleryMedia", galleryStored, new Set());
       const videoUrls = mergeMediaSubmission(formData, "videoMedia", videoStored, new Set());
       if (primaryUrls.length > 1 || galleryUrls.length > 12 || videoUrls.length > 6) throw new MediaUploadError("Too many files were submitted.");
-      if (product.status === "ACTIVE" && primaryUrls.length !== 1) throw new MediaUploadError("An active product requires a primary product image.");
+      if (product.status !== "DRAFT" && primaryUrls.length !== 1) throw new MediaUploadError("A visible product requires a primary product image.");
 
       const created = await executeMutation(
         `INSERT INTO products
@@ -279,8 +286,11 @@ export async function updateProductAction(productId: string, returnTo: string, _
 
   try {
     await withTransaction(async (connection) => {
-      const existing = await selectOne<ExistingProductRow>("SELECT CAST(id AS CHAR) AS id, name, slug FROM products WHERE id = ? FOR UPDATE", [productId], connection);
+      const existing = await selectOne<ExistingProductRow>("SELECT CAST(id AS CHAR) AS id, name, slug, status FROM products WHERE id = ? AND product_type = 'STANDARD' FOR UPDATE", [productId], connection);
       if (!existing) throw new Error("Product not found.");
+      if (requiresLaunchStock(existing.status, product.status) && product.stockOnHand < 1) {
+        throw new LaunchStockError("Enter at least 1 unit of stock to make this product active.");
+      }
       await validateCategoryAssignments(product.categoryIds, product.collectionIds, connection);
       savedSlug = existing.name === product.name ? existing.slug : await uniqueProductSlug(product.name, connection, productId);
       const sku = automatedProductSku(productId);
@@ -305,7 +315,7 @@ export async function updateProductAction(productId: string, returnTo: string, _
       const galleryUrls = mergeMediaSubmission(formData, "galleryMedia", galleryStored, galleryAllowed);
       const videoUrls = mergeMediaSubmission(formData, "videoMedia", videoStored, videoAllowed);
       if (primaryUrls.length > 1 || galleryUrls.length > 12 || videoUrls.length > 6) throw new MediaUploadError("Too many files were submitted.");
-      if (product.status === "ACTIVE" && primaryUrls.length !== 1) throw new MediaUploadError("An active product requires a primary product image.");
+      if (product.status !== "DRAFT" && primaryUrls.length !== 1) throw new MediaUploadError("A visible product requires a primary product image.");
       const finalUrls = new Set([...primaryUrls, ...galleryUrls, ...videoUrls]);
       removedUrls = [...existingImages, ...existingVideos].map((row) => row.url).filter((url) => !finalUrls.has(url));
 
@@ -326,9 +336,9 @@ export async function updateProductAction(productId: string, returnTo: string, _
       if (variant) {
         await executeMutation(
           `UPDATE product_variants SET title = ?, sku = ?, price_pence = ?, compare_at_price_pence = ?, cost_pence = ?,
-             stock_on_hand = ?, low_stock_threshold = ?, weight_grams = ? WHERE id = ?`,
+             stock_on_hand = COALESCE(?, stock_on_hand), low_stock_threshold = ?, weight_grams = ? WHERE id = ?`,
           [product.sizeLabel, sku, product.pricePence, product.compareAtPricePence, product.costPence,
-           product.stockOnHand, lowStockThreshold, product.weightGrams, variant.id], connection,
+           product.status === "COMING_SOON" ? null : product.stockOnHand, lowStockThreshold, product.weightGrams, variant.id], connection,
         );
       } else {
         await executeMutation(

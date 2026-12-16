@@ -10,6 +10,7 @@ export interface StockComponent {
 }
 
 export interface StockProduct {
+  comingSoon?: boolean;
   slug: string;
   name: string;
   variantId: string;
@@ -20,6 +21,7 @@ export interface StockProduct {
 }
 
 export interface StockAvailability {
+  comingSoon?: boolean;
   availableQuantity: number | null;
   maxQuantity: number;
   soldOut: boolean;
@@ -51,6 +53,7 @@ export function stockRequirements(product: StockProduct): Map<string, { units: n
 }
 
 export function stockAvailability(product: StockProduct | undefined): StockAvailability {
+  if (product?.comingSoon) return { availableQuantity: 0, maxQuantity: 0, soldOut: false, comingSoon: true };
   if (!product || (product.productType === "BUNDLE" && (!product.components.length || product.components.some((component) => !component.available || component.quantity < 1)))) return unavailableStock;
   const requirements = stockRequirements(product);
   const availableQuantity = requirements.size ? Math.min(...[...requirements.values()].map(({ units, stock }) => Math.floor(stock / units))) : null;
@@ -65,7 +68,7 @@ export function inspectStock(products: StockProduct[], items: readonly StockItem
   const used = new Map<string, number>();
   for (const [slug, quantity] of quantities) {
     const product = bySlug.get(slug);
-    if (!product) continue;
+    if (!product || product.comingSoon) continue;
     for (const [id, { units }] of stockRequirements(product)) used.set(id, (used.get(id) ?? 0) + units * quantity);
   }
   const snapshot: StockSnapshot = { products: {}, limits: {}, issues: [] };
@@ -82,7 +85,9 @@ export function inspectStock(products: StockProduct[], items: readonly StockItem
   for (const [slug, quantity] of quantities) {
     const product = bySlug.get(slug);
     if (!product) snapshot.issues.push({ slug, code: "CART_CHANGED", message: "An item in your cart is no longer available. Please remove it." });
-    else if (quantity > snapshot.limits[slug]) {
+    else if (product.comingSoon) {
+      snapshot.issues.push({ slug, code: "CART_CHANGED", message: `${product.name} is coming soon. Remove it to continue checkout.` });
+    } else if (quantity > snapshot.limits[slug]) {
       const maximum = snapshot.limits[slug];
       snapshot.issues.push({ slug, code: "OUT_OF_STOCK", message: snapshot.products[slug].soldOut
         ? `${product.name} is sold out.`

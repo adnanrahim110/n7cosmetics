@@ -1,5 +1,6 @@
 "use server";
 
+import { visibleProductSql } from "@/lib/commerce/product-status";
 import { isAllowedDestinationHref } from "@/lib/admin/destination";
 import { formString, formStringList } from "@/lib/admin/form";
 import {
@@ -394,7 +395,7 @@ export async function saveHeroAction(formData: FormData): Promise<void> {
   if (!parsed.success) invalid("hero");
   const placeholders = parsed.data.productIds.map(() => "?").join(", ");
   const catalogProducts = await selectRows<HeroProductRow>(
-    `SELECT CAST(id AS CHAR) AS id, name FROM products WHERE status = 'ACTIVE' AND id IN (${placeholders})`,
+    `SELECT CAST(id AS CHAR) AS id, name FROM products p WHERE ${visibleProductSql} AND id IN (${placeholders})`,
     parsed.data.productIds,
   );
   const productNames = new Map(
@@ -557,7 +558,7 @@ export async function saveWeeklyAction(formData: FormData): Promise<void> {
     });
   if (!parsed.success) invalid("fragrance-week");
   const product = await selectOne<ProductSlugRow>(
-    "SELECT slug, product_type FROM products WHERE id = ? AND status = 'ACTIVE' LIMIT 1",
+    `SELECT slug, product_type FROM products p WHERE p.id = ? AND ${visibleProductSql} LIMIT 1`,
     [parsed.data.productId],
   );
   if (!product) invalid("fragrance-week");
