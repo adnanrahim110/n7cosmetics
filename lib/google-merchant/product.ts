@@ -86,6 +86,13 @@ export function buildMerchantEntry(product: CatalogExportProduct, origin: string
 
   const brand = merchantText(identityProduct.brand ?? "");
   const mpn = merchantMpn(identity, identityProduct.productCode, identityProduct.isRecreation);
+  const hasIdentifiers = Boolean(identity.gtin || mpn);
+  // N7 assigns no barcode to its own perfumes. A blank product code means N7
+  // assigned no MPN to a standard perfume outside the recreations collection.
+  const identifiersNotAssigned = identity.identifierPolicy === "NONE" || (
+    !hasIdentifiers && brand.toLowerCase() === "n7 cosmetics" && identityProduct.productType === "STANDARD" &&
+    !identityProduct.isRecreation && !identityProduct.productCode?.trim()
+  );
   const title = merchantText(`${product.productCode?.trim() ? `${product.productCode.trim()} — ` : ""}${product.name}`);
   const description = merchantDescription(product);
   const productPath = `/${product.productType === "BUNDLE" ? "bundles" : "products"}/${encodeURIComponent(product.slug)}`;
@@ -100,7 +107,7 @@ export function buildMerchantEntry(product: CatalogExportProduct, origin: string
   if (!Number.isSafeInteger(product.pricePence) || product.pricePence <= 0) result.issues.push("Set a selling price above £0.");
   if (identity.mpnSource === "PRODUCT_CODE" && (!identityProduct.isRecreation || !validMpn(mpn))) result.issues.push("Set a valid official N7 recreation product code (up to 70 characters), or enter the manufacturer's MPN manually.");
   if (identityProduct.isRecreation && identityProduct.productCode?.trim() && identity.identifierPolicy === "NONE") result.issues.push("This recreation has an official N7 part number and cannot be marked as having no assigned identifiers.");
-  if (identity.identifierPolicy === "AUTO" && !identity.gtin && !mpn) result.issues.push("Add the manufacturer's GTIN or MPN, or confirm that neither was assigned.");
+  if (!hasIdentifiers && !identifiersNotAssigned) result.issues.push("Add the manufacturer's GTIN or MPN, or confirm that neither was assigned.");
   if (!identity.gtin && mpn) result.warnings.push("Supply the manufacturer GTIN too if one exists; an MPN does not replace an assigned GTIN.");
   if (Array.from(title).length > 150) result.warnings.push("Google's title is shortened to 150 characters.");
 
@@ -111,7 +118,7 @@ export function buildMerchantEntry(product: CatalogExportProduct, origin: string
     id: `n7_variant_${product.variantId}`, title: truncate(title, 150), description: truncate(description, 5000),
     link, image_link: image, additional_image_link: additional,
     price: `${(product.pricePence / 100).toFixed(2)} GBP`, availability: product.soldOut ? "out_of_stock" : "in_stock",
-    condition: "new", brand, identifier_exists: identity.identifierPolicy === "NONE" ? "no" : "yes",
+    condition: "new", brand, identifier_exists: identifiersNotAssigned ? "no" : "yes",
     ...(identity.gtin ? { gtin: identity.gtin } : {}), ...(mpn ? { mpn } : {}),
     ...(settings.googleCategoryId ? { google_product_category: settings.googleCategoryId } : {}),
     ...(bundle ? { is_bundle: bundle } : {}), ...(multipack ? { multipack } : {}),

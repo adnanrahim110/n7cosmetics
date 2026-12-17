@@ -76,6 +76,17 @@ async function run() {
     await assert.rejects(() => saveMerchantMetadata(standard.variantId, { ...saved.metadata, mpn: "MUST-ROLL-BACK" }, saved.revision, "999999999"));
     check((await getMerchantEditor(standard.variantId))?.metadata.mpn === saved.metadata.mpn, "Audit failure rolls back the metadata update");
     check("error" in await saveMerchantMetadata(standard.variantId, { ...saved.metadata, bundleKind: "SET" }, saved.revision, String(administrator.insertId)), "Standard products cannot accept bundle-only settings");
+    const n7Perfume = await fixture("google-n7-launch");
+    await executeMutation("UPDATE products SET status = 'COMING_SOON', brand = 'N7 Cosmetics' WHERE id = ?", [n7Perfume.productId]);
+    snapshot = await getMerchantSnapshot();
+    check(!find(n7Perfume.variantId), "Coming Soon perfumes are omitted from the shopping feed");
+    await executeMutation("UPDATE products SET status = 'ACTIVE' WHERE id = ?", [n7Perfume.productId]);
+    snapshot = await getMerchantSnapshot();
+    const launched = find(n7Perfume.variantId)?.item;
+    check(launched?.identifier_exists === "no" && !launched.gtin && !launched.mpn, "Publishing an uncoded N7 perfume automatically exports it with no assigned identifiers");
+    await executeMutation("INSERT INTO google_merchant_products (variant_id, mpn) VALUES (?, 'N7-ASSIGNED-MPN')", [n7Perfume.variantId]);
+    snapshot = await getMerchantSnapshot();
+    check(find(n7Perfume.variantId)?.item?.mpn === "N7-ASSIGNED-MPN" && find(n7Perfume.variantId)?.item?.identifier_exists === "yes", "An explicitly assigned MPN takes precedence for an uncoded N7 perfume");
     const recreation = await fixture("google-recreation");
     const collection = await executeMutation("INSERT INTO collections (name, slug, storefront_template) VALUES ('Recreations', 'recreations', 'recreations')");
     await executeMutation("INSERT INTO product_collections (product_id, collection_id) VALUES (?, ?)", [recreation.productId, collection.insertId]);
