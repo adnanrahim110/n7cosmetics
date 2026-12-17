@@ -133,6 +133,7 @@ export async function getGlobalStorefrontContent(forEditor = false): Promise<{
       }) ?? [];
     return [
       {
+        side: item.side,
         label: item.label || "Sale",
         href: "/sale",
         type: "dropdown" as const,

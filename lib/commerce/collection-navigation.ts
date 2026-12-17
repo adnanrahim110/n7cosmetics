@@ -5,7 +5,7 @@ export function visibleNavigation(items: NavigationItem[], hidden: ReadonlySet<s
   return items.filter(visible).map((item) => {
     if (!item.items || item.href === "/sale") return item;
     const children = item.items.filter(visible);
-    return children.length ? { ...item, items: children } : { href: item.href, label: item.label };
+    return children.length ? { ...item, items: children } : { href: item.href, label: item.label, side: item.side };
   });
 }
 

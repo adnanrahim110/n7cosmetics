@@ -1,6 +1,8 @@
 "use server";
 
 import { visibleProductSql } from "@/lib/commerce/product-status";
+import { navigationSides } from "@/content/global";
+import { maxNavigationLinks, navigationSide, navigationThumbnailName } from "@/lib/homepage/navigation";
 import { isAllowedDestinationHref } from "@/lib/admin/destination";
 import { formString, formStringList } from "@/lib/admin/form";
 import {
@@ -74,6 +76,7 @@ const navigationSubItem = z.object({
   image: z.union([z.literal(""), media]).optional(),
 });
 const navigationItem = z.object({
+  side: z.enum(navigationSides).optional(),
   label: text(120),
   href: link,
   type: z.enum(["link", "mega", "dropdown"]),
@@ -265,7 +268,7 @@ export async function saveHeaderAction(formData: FormData): Promise<void> {
     .object({
       topbarText: text(300),
       topbarRightText: text(300),
-      navigation: z.array(navigationItem).min(1).max(12),
+      navigation: z.array(navigationItem).min(1).max(maxNavigationLinks),
     })
     .safeParse({
       topbarText: formString(formData, "topbarText"),
@@ -277,7 +280,8 @@ export async function saveHeaderAction(formData: FormData): Promise<void> {
   const availableSaleByHref = new Map(
     availableSales.map((sale) => [sale.href, sale]),
   );
-  const navigation = parsed.data.navigation.map((item) => {
+  const navigation = parsed.data.navigation.map((item, index) => {
+    const side = navigationSide(item.side, index);
     const containsSaleDestination =
       item.href.startsWith("/sale/") ||
       item.items.some(
@@ -285,7 +289,7 @@ export async function saveHeaderAction(formData: FormData): Promise<void> {
           subItem.href === "/sale" || subItem.href.startsWith("/sale/"),
       );
     if (item.href !== "/sale" && containsSaleDestination) invalid("header");
-    if (item.href !== "/sale") return item;
+    if (item.href !== "/sale") return { ...item, side };
     if (!availableSales.length || item.type !== "dropdown") invalid("header");
     const selectedHrefs = [
       ...new Set(item.items.map((subItem) => subItem.href)),
@@ -296,6 +300,7 @@ export async function saveHeaderAction(formData: FormData): Promise<void> {
     )
       invalid("header");
     return {
+      side,
       label: item.label,
       href: "/sale",
       type: "dropdown" as const,
@@ -310,7 +315,7 @@ export async function saveHeaderAction(formData: FormData): Promise<void> {
     item.type === "link" || item.href === "/sale"
       ? []
       : item.items.map((subItem, subIndex) => ({
-          name: `navigationThumbnail${index}-${subIndex}`,
+          name: navigationThumbnailName(index, subIndex),
           type: "image" as const,
           folder: "navigation/images",
           altText: `${subItem.name} navigation thumbnail`,
@@ -325,17 +330,18 @@ export async function saveHeaderAction(formData: FormData): Promise<void> {
     (mediaValues) => {
       const persistedNavigation = navigation.map((item, index) =>
         item.type === "link"
-          ? { label: item.label, href: item.href }
+          ? { label: item.label, href: item.href, side: item.side }
           : item.href === "/sale"
             ? item
             : {
                 label: item.label,
                 href: item.href,
+                side: item.side,
                 type: item.type,
                 items: item.items.map((sub, subIndex) => ({
                   name: sub.name,
                   href: sub.href,
-                  image: mediaValues[`navigationThumbnail${index}-${subIndex}`],
+                  image: mediaValues[navigationThumbnailName(index, subIndex)],
                 })),
               },
       );

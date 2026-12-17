@@ -4,10 +4,14 @@ export interface NavigationSubItem {
   image?: string | null;
 }
 
-export type NavigationItem =
+export const navigationSides = ["left", "right"] as const;
+export type NavigationSide = (typeof navigationSides)[number];
+
+export type NavigationItem = { side?: NavigationSide } & (
   | { label: string; href: string; type?: undefined; items?: undefined }
   | { label: string; href: string; type: "mega"; items: NavigationSubItem[] }
-  | { label: string; href: string; type: "dropdown"; items: NavigationSubItem[] };
+  | { label: string; href: string; type: "dropdown"; items: NavigationSubItem[] }
+);
 
 export type MegaNavigationItem = Extract<NavigationItem, { type: "mega" }>;
 export type DropdownNavigationItem = Extract<NavigationItem, { type: "dropdown" }>;

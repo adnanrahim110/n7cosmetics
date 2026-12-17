@@ -4,6 +4,8 @@ import { validateProductForm } from "../lib/admin/product-form";
 import { validationErrors } from "../lib/admin/catalog-form";
 import { parseCategory, parseCollection, maxCollectionPosition, resolveCollectionPosition } from "../lib/admin/collection-form";
 import { updateCollectionLinks, visibleNavigation } from "../lib/commerce/collection-navigation";
+import { moveNavigationLink, splitNavigation } from "../lib/homepage/navigation";
+import { globalContent, type NavigationItem } from "../content/global";
 import { poundsToPence, penceToPounds, slugify } from "../lib/admin/form";
 import { productFormPath, productListPath, productListReturnTo, productListReturnToWithToast } from "../lib/admin/product-navigation";
 import { resolveAdminToastFeedback } from "../lib/admin/toast-feedback";
@@ -200,6 +202,48 @@ test("new collections get independent page content and cannot take over a dedica
   assert.equal(page.detail.title, "Winter");
   assert.equal(storefrontCollectionDatabaseKey("10"), "collection:10");
   assert.notEqual(storefrontCollectionDatabaseKey("10"), storefrontCategoryDatabaseKey("10"));
+});
+
+test("legacy headers keep the three-link split and their original mobile order", () => {
+  const current = globalContent.header.navigation;
+  const { left, right } = splitNavigation(current);
+  assert.deepEqual(left, current.slice(0, 3));
+  assert.deepEqual(right, current.slice(3));
+  assert.deepEqual([...left, ...right], current);
+  assert.deepEqual(splitNavigation(current.slice(0, 2)).right, []);
+});
+
+test("drag positions handle both directions, either side, empty sides and intact dropdowns", () => {
+  const entries = [{ name: "Offer", href: "/sale/offer" }];
+  const original = [
+    { key: "a", side: "left" as const },
+    { key: "b", side: "left" as const },
+    { key: "c", side: "left" as const },
+    { key: "sale", side: "right" as const, type: "dropdown" as const, items: entries },
+  ];
+  const down = moveNavigationLink(original, "a", { side: "left", index: 2 });
+  assert.deepEqual(down.map(item => item.key), ["b", "c", "a", "sale"]);
+  assert.deepEqual(moveNavigationLink(down, "a", { side: "left", index: 0 }), original);
+  const across = moveNavigationLink(down, "sale", { side: "left", index: 1 });
+  assert.deepEqual(across.map(item => item.key), ["b", "sale", "c", "a"]);
+  assert.equal(across[1].items, entries);
+  assert.equal(splitNavigation(across).right.length, 0);
+  assert.deepEqual(moveNavigationLink(across, "sale", { side: "right", index: 0 }), down);
+  assert.equal(moveNavigationLink(original, "missing", { side: "right", index: 0 }), original);
+  assert.deepEqual(original.map(item => item.key), ["a", "b", "c", "sale"]);
+});
+
+test("hidden destinations do not shift a saved link across the logo or lose a menu's side", () => {
+  const menu: NavigationItem[] = [
+    { label: "Winter", href: "/winter", side: "left" },
+    { label: "Home", href: "/", side: "left" },
+    { label: "Shop", href: "/shop", side: "right", type: "mega", items: [{ name: "Winter", href: "/winter" }] },
+    { label: "Sale", href: "/sale", type: "dropdown", side: "right", items: [{ name: "Offer", href: "/sale/offer" }] },
+  ];
+  const { left, right } = splitNavigation(visibleNavigation(menu, new Set(["winter"])));
+  assert.deepEqual(left, [menu[1]]);
+  assert.deepEqual(right, [{ label: "Shop", href: "/shop", side: "right" }, menu[3]]);
+  assert.deepEqual(splitNavigation(right).left, []);
 });
 
 test("hidden collections and renames affect their own navigation links only", () => {

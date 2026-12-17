@@ -4,7 +4,8 @@ import type { Variants } from "motion/react";
 import { AnimatePresence } from "motion/react";
 import * as motion from "motion/react-m";
 import Link from "next/link";
-import type { MouseEventHandler } from "react";
+import { useState, type MouseEventHandler } from "react";
+import { cn } from "@/lib/cn";
 import type { DropdownNavigationItem } from "../../content/global";
 
 interface SimpleDropdownProps {
@@ -30,6 +31,15 @@ export default function SimpleDropdown({
   onMouseEnter,
   onMouseLeave,
 }: SimpleDropdownProps) {
+  const [nearLeft, setNearLeft] = useState(false);
+  const [compact, setCompact] = useState(false);
+
+  function positionMenu(trigger: HTMLElement) {
+    const rect = trigger.getBoundingClientRect();
+    setNearLeft(rect.left + rect.width / 2 < 160);
+    setCompact(rect.height < 80);
+  }
+
   const containerVariants: Variants = {
     hidden: { opacity: 0 },
     show: {
@@ -55,8 +65,8 @@ export default function SimpleDropdown({
 
   return (
     <div
-      className="group/navlink relative isolate flex h-full cursor-pointer items-center"
-      onMouseEnter={onMouseEnter}
+      className={cn("group/navlink relative isolate flex h-full cursor-pointer items-center", isOpen && "z-40")}
+      onMouseEnter={event => { positionMenu(event.currentTarget); onMouseEnter(event); }}
       onMouseLeave={onMouseLeave}
     >
       <span
@@ -74,7 +84,10 @@ export default function SimpleDropdown({
           aria-expanded={isOpen}
           aria-haspopup="menu"
           className={triggerClassName}
-          onClick={onOpen}
+          onClick={event => {
+            positionMenu(event.currentTarget.parentElement ?? event.currentTarget);
+            onOpen();
+          }}
           type="button"
         >
           {item.label}
@@ -109,7 +122,11 @@ export default function SimpleDropdown({
             animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
             exit={{ opacity: 0, y: 10, filter: "blur(2px)" }}
             transition={{ duration: 0.3, ease: "easeOut" }}
-            className="absolute top-full -translate-y-5 left-1/2 -translate-x-1/2 mt-0 min-w-60 bg-[#FDFCF8] border border-[#1A1A1A]/5 shadow-[0_30px_60px_-15px_rgba(0,0,0,0.1)] cursor-default z-100"
+            className={cn(
+              "absolute top-full z-100 min-w-60 max-w-80 cursor-default border border-[#1A1A1A]/5 bg-[#FDFCF8] wrap-anywhere shadow-[0_30px_60px_-15px_rgba(0,0,0,0.1)]",
+              nearLeft ? "left-0" : "left-1/2 -translate-x-1/2",
+              !compact && "-translate-y-5",
+            )}
           >
             <motion.div
               variants={containerVariants}

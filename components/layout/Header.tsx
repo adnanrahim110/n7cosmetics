@@ -1,6 +1,7 @@
 "use client";
 
 import type { HeaderContent } from "@/lib/homepage/types";
+import { splitNavigation } from "@/lib/homepage/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
   BadgeCheck,
@@ -30,6 +31,14 @@ import { cn } from "@/lib/cn";
 const ProductSearchDialog = dynamic(() => import("./ProductSearchDialog"), { ssr: false });
 
 const christmasLights = "flex-1 bg-[url(/imgs/christmas-lights.avif)] bg-contain bg-repeat-x mask-[linear-gradient(to_right,transparent,black_0.75rem)]";
+
+function desktopNavigation(count: number, spacing: string) {
+  return cn(
+    "hidden min-w-0 items-stretch self-stretch gap-x-6 wrap-break-word xl:flex 2xl:gap-x-10 [&>div]:min-h-11 [&>div]:max-w-full [&>div:hover]:z-40 [&>div>:is(a,button)]:max-w-full",
+    count > 4 && "flex-wrap gap-x-5 2xl:gap-x-8 [&>div]:h-auto",
+    spacing,
+  );
+}
 
 interface AnnouncementMarqueeProps {
   items: Array<{
@@ -128,6 +137,7 @@ export default function Header({ content }: { content: HeaderContent }) {
   const [hoveredNav, setHoveredNav] = useState<number | null>(null);
   const [isScrolled, setIsScrolled] = useState(false);
   const [headerHeight, setHeaderHeight] = useState(0);
+  const [rowsBelow, setRowsBelow] = useState(0);
   const [currentHash, setCurrentHash] = useState("");
 
   useEffect(() => {
@@ -189,8 +199,7 @@ export default function Header({ content }: { content: HeaderContent }) {
     return () => observer.disconnect();
   }, []);
 
-  const leftLinks = content.navigation.slice(0, 3);
-  const rightLinks = content.navigation.slice(3);
+  const { left: leftLinks, right: rightLinks } = splitNavigation(content.navigation);
 
   const renderNavLinks = (
     links: NavigationItem[],
@@ -214,8 +223,14 @@ export default function Header({ content }: { content: HeaderContent }) {
             isOpen={hoveredNav === globalIdx}
             isScrolled={isScrolled}
             forceDarkText={forceDarkText}
-            topOffset={headerHeight}
-            onMouseEnter={() => setHoveredNav(globalIdx)}
+            topOffset={headerHeight - rowsBelow}
+            onMouseEnter={event => {
+              // Leave no gap between a wrapped row and its mega menu.
+              const trigger = event.currentTarget.getBoundingClientRect();
+              const nav = event.currentTarget.parentElement?.getBoundingClientRect();
+              setRowsBelow(nav && nav.bottom > trigger.bottom ? headerHeight - trigger.bottom : 0);
+              setHoveredNav(globalIdx);
+            }}
             onMouseLeave={() => setHoveredNav(null)}
           />
         );
@@ -331,9 +346,11 @@ export default function Header({ content }: { content: HeaderContent }) {
             </div>
 
             <div className="hidden min-w-0 items-stretch justify-end xl:flex">
-              <nav className="hidden self-stretch items-center gap-x-6 pr-6 2xl:gap-x-10 2xl:pr-10 xl:flex">
-                {renderNavLinks(leftLinks, 0, forceDarkText)}
-              </nav>
+              {leftLinks.length > 0 && (
+                <nav aria-label="Left navigation" className={desktopNavigation(leftLinks.length, "justify-end pr-6 2xl:pr-10")}>
+                  {renderNavLinks(leftLinks, 0, forceDarkText)}
+                </nav>
+              )}
             </div>
 
             <Link
@@ -355,12 +372,14 @@ export default function Header({ content }: { content: HeaderContent }) {
             </Link>
 
             <div className="flex min-w-0 items-stretch justify-end xl:justify-start">
-              <nav className="hidden self-stretch items-center gap-x-6 pl-6 pr-3 2xl:gap-x-10 2xl:pl-10 2xl:pr-6 xl:flex">
-                {renderNavLinks(rightLinks, 3, forceDarkText)}
-              </nav>
+              {rightLinks.length > 0 && (
+                <nav aria-label="Right navigation" className={desktopNavigation(rightLinks.length, "pl-6 pr-3 2xl:pl-10 2xl:pr-6")}>
+                  {renderNavLinks(rightLinks, leftLinks.length, forceDarkText)}
+                </nav>
+              )}
 
               <div
-                className={`hidden items-center gap-1 transition-colors duration-500 2xl:gap-2 xl:flex ${isScrolled || forceDarkText ? "text-[#1A1A1A]" : "text-dark-100"}`}
+                className={cn("hidden shrink-0 items-center gap-1 transition-colors duration-500 motion-reduce:transition-none 2xl:gap-2 xl:flex", isScrolled || forceDarkText ? "text-[#1A1A1A]" : "text-dark-100", !rightLinks.length && "ml-auto")}
               >
                 <Link
                   aria-label={`Wishlist with ${wishlistCount} items`}
@@ -543,9 +562,9 @@ export default function Header({ content }: { content: HeaderContent }) {
 
               <nav
                 aria-label="Mobile navigation"
-                className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-6 sm:space-y-6 sm:px-6 sm:py-8"
+                className="min-h-0 flex-1 space-y-5 overflow-y-auto overscroll-contain px-5 py-6 wrap-anywhere sm:space-y-6 sm:px-6 sm:py-8"
               >
-                {content.navigation.map((link, idx) => {
+                {[...leftLinks, ...rightLinks].map((link, idx) => {
                   const { activeSubHref, isActive } = activeNavigationState(
                     link,
                     pathname,

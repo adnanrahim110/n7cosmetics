@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { visibleProductSql } from "@/lib/commerce/product-status";
 import {
   FooterLinksEditor,
@@ -116,7 +117,7 @@ export default async function HomepagePage({
         <Block
           action={saveHeaderAction}
           defaultOpen
-          description="Top-bar messages and navigation content only. Logo, icons, responsive behavior, colors, and header UI stay fixed."
+          description="Edit the announcements and arrange navigation links on either side of the logo."
           id="header"
           title="Header"
         >
@@ -142,6 +143,7 @@ export default async function HomepagePage({
           </label>
           <div className="sm:col-span-2">
             <NavigationEditor
+              key={createHash("sha256").update(JSON.stringify(global.header.navigation)).digest("hex")}
               defaultItems={global.header.navigation}
               saleOptions={sales.map((sale) => ({
                 name: sale.name,
