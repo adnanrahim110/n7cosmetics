@@ -4,7 +4,7 @@ import { visibleProductSql } from "./product-status";
 import { homeContent } from "@/content/home";
 import { productsContent } from "@/content/products";
 import { getAvailableSaleNavigationItems } from "@/lib/commerce/sales";
-import { selectRows } from "@/lib/db/query";
+import { selectOne, selectRows } from "@/lib/db/query";
 import { hasDatabaseConfig } from "@/lib/env";
 import {
   defaultFooterContent,
@@ -12,6 +12,11 @@ import {
   defaultHomepageConfiguration,
 } from "@/lib/homepage/defaults";
 import { normalizeFaqsContent } from "@/lib/homepage/faqs";
+import {
+  emptyStorefrontPageSeo,
+  normalizeStorefrontPageSeo,
+  type StorefrontPageSeoContent,
+} from "@/lib/storefront-pages/seo";
 import {
   applyHeroProductPresentations,
   normalizeHeroProductPresentations,
@@ -33,6 +38,9 @@ import {
 interface SectionRow extends RowDataPacket {
   page_key: string;
   section_key: string;
+  content_json: unknown;
+}
+interface SeoSectionRow extends RowDataPacket {
   content_json: unknown;
 }
 interface ProductRow extends RowDataPacket, ProductCardRow {
@@ -152,6 +160,14 @@ export async function getGlobalStorefrontContent(forEditor = false): Promise<{
   return { header, footer, activeCollectionSlugs };
 }
 
+export async function getHomepageSeo(): Promise<StorefrontPageSeoContent> {
+  if (!hasDatabaseConfig()) return emptyStorefrontPageSeo();
+  const row = await selectOne<SeoSectionRow>(
+    "SELECT content_json FROM page_sections WHERE page_key = 'home' AND section_key = 'seo' AND is_enabled = 1 LIMIT 1",
+  );
+  return normalizeStorefrontPageSeo(object(row?.content_json));
+}
+
 export async function getHomepageConfiguration(): Promise<HomepageConfiguration> {
   const rows = await sectionRows("home");
   const config: HomepageConfiguration = {
@@ -193,6 +209,7 @@ export async function getHomepageConfiguration(): Promise<HomepageConfiguration>
       defaultHomepageConfiguration.features,
       rows.get("features"),
     ),
+    seo: normalizeStorefrontPageSeo(object(rows.get("seo"))),
   };
   config.hero.productIds = Array.isArray(config.hero.productIds)
     ? [

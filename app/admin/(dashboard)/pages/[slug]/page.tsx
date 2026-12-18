@@ -1,6 +1,6 @@
 import { visibleProductSql } from "@/lib/commerce/product-status";
 import type { RowDataPacket } from "mysql2/promise";
-import { ArrowLeft, ArrowUpRight, Images, LayoutTemplate } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Images, LayoutTemplate, Search } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import CustomSelect, { type CustomSelectOption } from "@/components/admin/CustomSelect";
@@ -8,10 +8,12 @@ import Notice from "@/components/admin/Notice";
 import PageHeader from "@/components/admin/PageHeader";
 import StorefrontComingSoonEditor from "@/components/admin/StorefrontComingSoonEditor";
 import StorefrontPageSection from "@/components/admin/StorefrontPageSection";
+import StorefrontPageSeoFields from "@/components/admin/StorefrontPageSeoFields";
 import { pageProductFilter, resolveStorefrontPageEditorTarget } from "@/lib/admin/storefront-page-editor";
 import { getStorefrontPageConfigurationByKey } from "@/lib/commerce/collections";
 import { selectRows } from "@/lib/db/query";
-import { saveStorefrontPageDetailAction, saveStorefrontPageHeroAction } from "./actions";
+import { defaultBundlesSeo } from "@/lib/storefront-pages/seo";
+import { saveStorefrontPageDetailAction, saveStorefrontPageHeroAction, saveStorefrontPageSeoAction } from "./actions";
 
 interface ProductOptionRow extends RowDataPacket {
   id: string;
@@ -58,6 +60,45 @@ export default async function StorefrontPageEditor({
   const heroProductIds = configuration.hero.productIds.filter((id) => productOptions.some((option) => option.value === id));
   const saveHero = saveStorefrontPageHeroAction.bind(null, target.editorSlug);
   const saveDetail = saveStorefrontPageDetailAction.bind(null, target.editorSlug);
+  const saveSeo = saveStorefrontPageSeoAction.bind(null, target.editorSlug);
+
+  const effectiveSeo = target.syncedSeo
+    ? {
+        ...configuration.seo,
+        title: target.syncedSeo.title,
+        description: target.syncedSeo.description,
+      }
+    : configuration.seo;
+
+  const defaultSeoTitle =
+    target.kind === "bundles"
+      ? defaultBundlesSeo.title
+      : target.kind === "collection"
+        ? `${target.entityName ?? target.name} | N7 Cosmetics`
+        : target.kind === "category"
+          ? `${target.entityName ?? target.name} | ${target.collectionName ?? "Collection"} | N7 Cosmetics`
+          : `${target.name} | N7 Cosmetics`;
+
+  const defaultSeoDescription =
+    target.kind === "bundles"
+      ? defaultBundlesSeo.description
+      : target.kind === "collection"
+        ? target.entityDescription?.slice(0, 320) ||
+          configuration.hero.intro.slice(0, 320) ||
+          `Explore ${target.entityName ?? target.name} at N7 Cosmetics.`
+        : target.kind === "category"
+          ? target.entityDescription?.slice(0, 320) ||
+            configuration.hero.intro.slice(0, 320) ||
+            `Explore ${target.entityName ?? target.name} fragrances in the ${target.collectionName ?? "N7"} collection at N7 Cosmetics.`
+          : configuration.hero.intro.slice(0, 320) ||
+            "Explore a limited-time fragrance offer from N7 Cosmetics, available only while stock lasts.";
+
+  const seoSyncNote =
+    target.kind === "collection"
+      ? "Meta title and description stay synced with this collection’s catalog SEO settings. Leave any field empty to use the page default."
+      : target.kind === "category"
+        ? "Meta title and description stay synced with this category’s catalog SEO settings. Leave any field empty to use the page default."
+        : undefined;
 
   return (
     <div className="max-w-6xl">
@@ -73,7 +114,11 @@ export default async function StorefrontPageEditor({
         title={target.name}
       />
 
-      {query.saved ? <Notice type="success">{query.saved === "hero" ? "Hero section" : "Detail section"} saved.</Notice> : null}
+      {query.saved ? (
+        <Notice type="success">
+          {query.saved === "hero" ? "Hero section" : query.saved === "seo" ? "SEO & meta tags" : "Detail section"} saved.
+        </Notice>
+      ) : null}
       {query.error ? <Notice>Check the fields and product selections in the {query.error} section.</Notice> : null}
 
       <div className="mt-6 space-y-4">
@@ -101,6 +146,16 @@ export default async function StorefrontPageEditor({
           <label className={`${label} sm:col-span-2`}>Header statement<textarea className={input} defaultValue={configuration.detail.description} maxLength={1000} name="description" required={target.kind !== "collection"} rows={3} /></label>
           <label className={`${label} sm:col-span-2`}>Credit line<input className={input} defaultValue={configuration.detail.credit} maxLength={190} name="credit" required /></label>
           {target.kind !== "sale" ? <StorefrontComingSoonEditor content={configuration.detail.comingSoon} /> : null}
+        </StorefrontPageSection>
+
+        <StorefrontPageSection action={saveSeo} description="Control search engine title, meta description, keywords, and canonical URL. Leave fields empty to use page defaults." icon={<Search aria-hidden="true" size={18} />} id="seo" title="SEO & meta tags">
+          <StorefrontPageSeoFields
+            defaultDescription={defaultSeoDescription}
+            defaultPath={target.path}
+            defaultTitle={defaultSeoTitle}
+            seo={effectiveSeo}
+            syncNote={seoSyncNote}
+          />
         </StorefrontPageSection>
       </div>
     </div>

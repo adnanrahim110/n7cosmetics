@@ -1,5 +1,6 @@
 import type { NavigationItem } from "@/content/global";
 import type { ProductCardDetails } from "@/lib/commerce/product-card";
+import type { StorefrontPageSeoContent } from "@/lib/storefront-pages/seo";
 
 export interface HomepageProduct extends Partial<ProductCardDetails> {
   id: string;
@@ -175,6 +176,7 @@ export interface HomepageConfiguration {
   reviews: ReviewsContent;
   faqs: FaqsContent;
   features: FeaturesContent;
+  seo: StorefrontPageSeoContent;
 }
 
 export interface HomepageStorefrontContent {

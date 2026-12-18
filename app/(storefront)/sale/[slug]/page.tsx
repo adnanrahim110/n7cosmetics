@@ -13,12 +13,15 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   const { slug } = await params;
   const sale = await loadSale(slug);
   if (!sale) notFound();
-  const title = `${sale.saleName} | N7 Cosmetics`;
-  const description = sale.intro || "Explore a limited-time fragrance offer from N7 Cosmetics, available only while stock lasts.";
+  const seo = sale.pageConfiguration.seo;
+  const title = seo.title || `${sale.saleName} | N7 Cosmetics`;
+  const description = seo.description || sale.intro || "Explore a limited-time fragrance offer from N7 Cosmetics, available only while stock lasts.";
   const imageProduct = sale.heroProducts?.find(product => product.image) || sale.products.find(product => product.image);
   return pageMetadata({
     title,
     description,
+    keywords: seo.keywords,
+    canonicalUrl: seo.canonicalUrl,
     path: `/sale/${slug}`,
     image: imageProduct ? { url: imageProduct.image, alt: productImageAlt(imageProduct) } : undefined,
   });

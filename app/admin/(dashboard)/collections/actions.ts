@@ -15,6 +15,8 @@ import { writeAuditLog } from "@/lib/auth/audit";
 import { getRequestMetadata } from "@/lib/auth/request";
 import { requireAdministrator } from "@/lib/auth/session";
 import { isCategoryCollectionSlug } from "@/lib/commerce/category-config";
+import { syncPageSectionSeoTitleDescription } from "@/lib/admin/storefront-page-seo";
+import { storefrontCollectionDatabaseKey } from "@/lib/storefront-pages/config";
 import { executeMutation, selectRows } from "@/lib/db/query";
 import { withTransaction } from "@/lib/db/transaction";
 
@@ -78,12 +80,25 @@ export async function saveCollectionAction(
           `INSERT INTO collections (name, slug, description, image_url, status, sort_order, seo_title, seo_description)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, values, connection,
         );
-        return { id: String(inserted.insertId) };
+        const collectionId = String(inserted.insertId);
+        await syncPageSectionSeoTitleDescription(
+          connection,
+          storefrontCollectionDatabaseKey(collectionId),
+          item.seoTitle,
+          item.seoDescription,
+        );
+        return { id: collectionId };
       }
       await executeMutation(
         `UPDATE collections SET name = ?, slug = ?, description = ?, image_url = ?, status = ?,
          sort_order = ?, seo_title = ?, seo_description = ? WHERE id = ?`,
         [...values, existing.id], connection,
+      );
+      await syncPageSectionSeoTitleDescription(
+        connection,
+        storefrontCollectionDatabaseKey(existing.id),
+        item.seoTitle,
+        item.seoDescription,
       );
       if (existing.slug !== item.slug) await renameLinks(connection, existing.slug, item.slug);
       return { id: existing.id, removed: imageUrl === existing.image_url ? null : existing.image_url };

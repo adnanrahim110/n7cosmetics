@@ -13,7 +13,9 @@ import MediaDropzone from "@/components/admin/MediaDropzone";
 import NavigationEditor from "@/components/admin/NavigationEditor";
 import Notice from "@/components/admin/Notice";
 import PageHeader from "@/components/admin/PageHeader";
+import StorefrontPageSeoFields from "@/components/admin/StorefrontPageSeoFields";
 import { destinationFromHref } from "@/lib/admin/destination";
+import { defaultHomepageSeo } from "@/lib/storefront-pages/seo";
 import {
   getGlobalStorefrontContent,
   getHomepageConfiguration,
@@ -29,6 +31,7 @@ import {
   saveFooterAction,
   saveHeaderAction,
   saveHeroAction,
+  saveHomepageSeoAction,
   saveRecreationsAction,
   saveReviewsAction,
   saveScentStoryAction,
@@ -936,6 +939,21 @@ export default async function HomepagePage({
             </p>
             <FooterLinksEditor defaultItems={global.footer.legalLinks} />
           </div>
+        </Block>
+
+        <Block
+          action={saveHomepageSeoAction}
+          description="Control how the homepage appears in search results. Leave any field empty to use the built-in default."
+          id="seo"
+          title="SEO & meta tags"
+        >
+          <StorefrontPageSeoFields
+            defaultDescription={defaultHomepageSeo.description}
+            defaultPath="/"
+            defaultTitle={defaultHomepageSeo.title}
+            key={createHash("sha256").update(JSON.stringify(configuration.seo)).digest("hex")}
+            seo={configuration.seo}
+          />
         </Block>
       </div>
     </div>

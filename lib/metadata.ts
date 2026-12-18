@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { storefrontUrl } from "./commerce/seo";
+import { isValidCanonicalUrl, parseSeoKeywords } from "./storefront-pages/seo";
 
 interface SocialImage {
   url: string;
@@ -12,6 +13,8 @@ interface PageMetadataInput {
   title: string;
   description: string;
   path: string;
+  keywords?: string | string[];
+  canonicalUrl?: string;
   image?: SocialImage;
   robots?: Metadata["robots"];
   referrer?: Metadata["referrer"];
@@ -28,17 +31,26 @@ export function pageMetadata({
   title,
   description,
   path,
+  keywords,
+  canonicalUrl,
   image = defaultSocialImage,
   robots,
   referrer,
 }: PageMetadataInput): Metadata {
   const url = storefrontUrl(path);
+  const trimmedCanonical = canonicalUrl?.trim() ?? "";
+  const canonical =
+    trimmedCanonical && isValidCanonicalUrl(trimmedCanonical)
+      ? storefrontUrl(trimmedCanonical)
+      : url;
+  const keywordList = parseSeoKeywords(keywords);
   const socialImage = { ...image, url: storefrontUrl(image.url) };
 
   return {
     title,
     description,
-    alternates: { canonical: url },
+    alternates: { canonical },
+    ...(keywordList.length ? { keywords: keywordList } : {}),
     ...(robots ? { robots } : {}),
     ...(referrer ? { referrer } : {}),
     openGraph: {

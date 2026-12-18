@@ -17,12 +17,15 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { collectionSlug, categorySlug } = await params;
   const page = await loadPage(collectionSlug, categorySlug);
   if (!page) return missingCollection(collectionSlug, categorySlug);
-  const title = page.category.seo_title || `${page.category.name} | ${page.category.collection_name} | N7 Cosmetics`;
-  const description = page.category.seo_description || page.category.description || page.collection.intro || `Explore ${page.category.name} fragrances in the ${page.category.collection_name} collection at N7 Cosmetics.`;
+  const seo = page.collection.pageConfiguration.seo;
+  const title = page.category.seo_title || seo.title || `${page.category.name} | ${page.category.collection_name} | N7 Cosmetics`;
+  const description = page.category.seo_description || seo.description || page.category.description || page.collection.intro || `Explore ${page.category.name} fragrances in the ${page.category.collection_name} collection at N7 Cosmetics.`;
   const imageProduct = page.collection.heroProducts?.find(product => product.image) || page.collection.products.find(product => product.image);
   return pageMetadata({
     title,
     description,
+    keywords: seo.keywords,
+    canonicalUrl: seo.canonicalUrl,
     path: categoryHref(collectionSlug, categorySlug),
     image: imageProduct ? { url: imageProduct.image, alt: productImageAlt(imageProduct) } : undefined,
   });

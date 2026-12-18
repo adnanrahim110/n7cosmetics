@@ -8,6 +8,7 @@ import {
   defaultSalePageConfiguration,
   normalizeStorefrontPageDetail,
   normalizeStorefrontPageHero,
+  normalizeStorefrontPageSeo,
   storefrontSaleDatabaseKey,
   type StorefrontCollectionPageContent,
   type StorefrontPageConfiguration,
@@ -39,7 +40,7 @@ interface SaleProductRow extends RowDataPacket, ProductCardRow {
 
 interface PageSectionRow extends RowDataPacket {
   page_key: string;
-  section_key: "hero" | "detail";
+  section_key: "hero" | "detail" | "seo";
   content_json: unknown;
 }
 
@@ -122,7 +123,7 @@ export async function getSalePageConfiguration(
   const rows = await selectRows<PageSectionRow>(
     `SELECT page_key, section_key, content_json
      FROM page_sections
-     WHERE page_key = ? AND section_key IN ('hero', 'detail') AND is_enabled = 1`,
+     WHERE page_key = ? AND section_key IN ('hero', 'detail', 'seo') AND is_enabled = 1`,
     [storefrontSaleDatabaseKey(saleId)],
   );
   const sections = new Map(
@@ -135,6 +136,9 @@ export async function getSalePageConfiguration(
     detail: sections.has("detail")
       ? normalizeStorefrontPageDetail(sections.get("detail"))
       : fallback.detail,
+    seo: sections.has("seo")
+      ? normalizeStorefrontPageSeo(sections.get("seo"))
+      : fallback.seo,
   };
 }
 

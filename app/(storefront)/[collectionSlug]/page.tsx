@@ -30,18 +30,26 @@ async function resolvePage({ params, searchParams }: PageProps) {
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
   const { record, collection, pagination, path } = await resolvePage(props);
-  const baseTitle = record.seo_title || `${record.name} | N7 Cosmetics`;
+  const seo = collection.pageConfiguration.seo;
+  const baseTitle = record.seo_title || seo.title || `${record.name} | N7 Cosmetics`;
   const title = pagination && pagination.page > 1
     ? baseTitle.replace(/( \| N7 Cosmetics)?$/, ` – Page ${pagination.page}$1`)
     : baseTitle;
-  const description = record.seo_description || record.description?.slice(0, 320) ||
+  const description = record.seo_description || seo.description || record.description?.slice(0, 320) ||
     collection.intro.slice(0, 320) || `Explore ${record.name} at N7 Cosmetics.`;
   const image = record.storefront_template === "recreations"
     ? { url: "/imgs/products/5.png", alt: "Yusuf Bhai recreation fragrance bottle with a black cap and gold collar", width: 1024, height: 1536 }
     : record.storefront_template === "standard" && record.image_url
       ? { url: record.image_url, alt: record.name }
       : undefined;
-  return pageMetadata({ path, title, description, image });
+  return pageMetadata({
+    path,
+    title,
+    description,
+    keywords: seo.keywords,
+    canonicalUrl: pagination && pagination.page > 1 ? undefined : seo.canonicalUrl,
+    image,
+  });
 }
 
 export default async function CollectionPage(props: PageProps) {

@@ -23,6 +23,7 @@ import { requireAdministrator } from "@/lib/auth/session";
 import { executeMutation, selectOne, selectRows } from "@/lib/db/query";
 import { withTransaction } from "@/lib/db/transaction";
 import { normalizeStorefrontPageDetail } from "@/lib/storefront-pages/config";
+import { parseStorefrontPageSeo } from "@/lib/storefront-pages/seo";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -110,11 +111,12 @@ async function validateVisibleProductIds(
 
 async function writeSection(
   target: StorefrontPageEditorTarget,
-  section: "hero" | "detail",
+  section: "hero" | "detail" | "seo",
   displayName: string,
   content: unknown,
   connection?: PoolConnection,
 ): Promise<void> {
+  const sortOrder = section === "hero" ? 10 : section === "detail" ? 20 : 30;
   await executeMutation(
     `INSERT INTO page_sections (page_key, section_key, section_type, display_name, content_json, is_enabled, sort_order)
      VALUES (?, ?, 'fixed', ?, ?, 1, ?)
@@ -124,7 +126,7 @@ async function writeSection(
       section,
       displayName,
       JSON.stringify(content),
-      section === "hero" ? 10 : 20,
+      sortOrder,
     ],
     connection,
   );
@@ -132,7 +134,7 @@ async function writeSection(
 
 async function finishSectionSave(
   target: StorefrontPageEditorTarget,
-  section: "hero" | "detail",
+  section: "hero" | "detail" | "seo",
   displayName: string,
   administratorId: string,
 ): Promise<StorefrontPageFormState> {
@@ -153,7 +155,7 @@ async function finishSectionSave(
 
 async function saveSection(
   target: StorefrontPageEditorTarget,
-  section: "hero" | "detail",
+  section: "hero" | "detail" | "seo",
   displayName: string,
   content: unknown,
   administratorId: string,
@@ -327,4 +329,57 @@ export async function saveStorefrontPageDetailAction(
     console.error(`Unable to clean replaced ${slugValue} detail media`, error),
   );
   return finishSectionSave(target, "detail", "Detail section", administrator.id);
+}
+
+export async function saveStorefrontPageSeoAction(
+  slugValue: string,
+  previousState: StorefrontPageFormState,
+  formData: FormData,
+): Promise<StorefrontPageFormState> {
+  const administrator = await requireAdministrator(["OWNER", "MANAGER"]);
+  const target = await resolveStorefrontPageEditorTarget(slugValue);
+  if (!target) redirect("/admin/pages");
+
+  const parsed = parseStorefrontPageSeo(formData);
+  if (!parsed.success) {
+    return invalid(
+      previousState,
+      parsed.error.issues[0]?.message ?? "Check the SEO fields and try again.",
+    );
+  }
+
+  try {
+    await withTransaction(async (connection) => {
+      await writeSection(target, "seo", "SEO & meta tags", parsed.data, connection);
+      if (target.collectionId) {
+        await executeMutation(
+          "UPDATE collections SET seo_title = ?, seo_description = ? WHERE id = ?",
+          [parsed.data.title || null, parsed.data.description || null, target.collectionId],
+          connection,
+        );
+      } else if (target.categoryId) {
+        await executeMutation(
+          "UPDATE categories SET seo_title = ?, seo_description = ? WHERE id = ?",
+          [parsed.data.title || null, parsed.data.description || null, target.categoryId],
+          connection,
+        );
+      }
+    });
+  } catch (error) {
+    console.error(`Unable to save ${slugValue} SEO section`, error);
+    return invalid(
+      previousState,
+      "The SEO section could not be saved. Your changes are still in the form; please try again.",
+    );
+  }
+
+  if (target.collectionId) {
+    revalidatePath("/admin/collections");
+    revalidatePath(`/admin/collections/${target.collectionId}`);
+  } else if (target.categoryId) {
+    revalidatePath("/admin/categories");
+    revalidatePath(`/admin/categories/${target.categoryId}`);
+  }
+
+  return finishSectionSave(target, "seo", "SEO & meta tags", administrator.id);
 }

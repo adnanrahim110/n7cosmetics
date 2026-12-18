@@ -1,5 +1,6 @@
 import { globalContent } from "@/content/global";
 import { homeContent } from "@/content/home";
+import { emptyStorefrontPageSeo } from "@/lib/storefront-pages/seo";
 import type { FooterContent, HeaderContent, HomepageConfiguration } from "./types";
 
 export const defaultHeaderContent: HeaderContent = {
@@ -133,4 +134,5 @@ export const defaultHomepageConfiguration: HomepageConfiguration = {
       { title: "24/7 Concierge", subtitle: "Always here for your needs" },
     ],
   },
+  seo: emptyStorefrontPageSeo(),
 };

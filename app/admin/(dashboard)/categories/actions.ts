@@ -7,6 +7,8 @@ import { fieldError, validationErrors, type CatalogFormState } from "@/lib/admin
 import { categorySchema, parseCategory, positionTaken, resolveCollectionPosition, type CollectionPosition } from "@/lib/admin/collection-form";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { isCategoryCollectionSlug } from "@/lib/commerce/category-config";
+import { syncPageSectionSeoTitleDescription } from "@/lib/admin/storefront-page-seo";
+import { storefrontCategoryDatabaseKey } from "@/lib/storefront-pages/config";
 import { isDatabaseId } from "@/lib/admin/form";
 import { cleanupUnreferencedMediaUrls, MediaUploadError, mergeMediaSubmission, removeStoredMediaFiles, storeMediaFiles, submittedMediaFiles, type StoredMediaAsset } from "@/lib/admin/media";
 import { writeAuditLog } from "@/lib/auth/audit";
@@ -113,12 +115,25 @@ export async function saveCategoryAction(
           `INSERT INTO categories (collection_id, name, slug, description, image_url, status, sort_order, seo_title, seo_description)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, values, connection,
         );
-        return { id: String(inserted.insertId) };
+        const categoryId = String(inserted.insertId);
+        await syncPageSectionSeoTitleDescription(
+          connection,
+          storefrontCategoryDatabaseKey(categoryId),
+          category.seoTitle,
+          category.seoDescription,
+        );
+        return { id: categoryId };
       }
       await executeMutation(
         `UPDATE categories SET collection_id = ?, name = ?, slug = ?, description = ?, image_url = ?,
          status = ?, sort_order = ?, seo_title = ?, seo_description = ? WHERE id = ?`,
         [...values, id], connection,
+      );
+      await syncPageSectionSeoTitleDescription(
+        connection,
+        storefrontCategoryDatabaseKey(id),
+        category.seoTitle,
+        category.seoDescription,
       );
       const path = `${parentSlug}/${category.slug}`;
       if (path !== existing.path) await renameLinks(connection, existing.path, path);

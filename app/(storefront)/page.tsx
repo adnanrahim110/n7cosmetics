@@ -9,20 +9,21 @@ import RecreationsSlider from "@/components/sections/RecreationsSlider";
 import ReviewsSection from "@/components/sections/ReviewsSection";
 import ScentStorySection from "@/components/sections/ScentStorySection";
 import SignatureFragrances from "@/components/sections/SignatureFragrances";
-import { getHomepageStorefrontContent } from "@/lib/commerce/homepage";
+import { getHomepageSeo, getHomepageStorefrontContent } from "@/lib/commerce/homepage";
 import type { Metadata } from "next";
 import { pageMetadata } from "@/lib/metadata";
+import { defaultHomepageSeo } from "@/lib/storefront-pages/seo";
 
-const homepageTitle =
-  "Yusuf Bhai Perfumes UK | N7 Cosmetics Official Distributor";
-const homepageDescription =
-  "Shop Yusuf Bhai perfumes in the UK from N7 Cosmetics, an official distributor. Explore Yusuf Bhai Originals and expertly recreated fragrance profiles.";
-
-export const metadata: Metadata = pageMetadata({
-  title: homepageTitle,
-  description: homepageDescription,
-  path: "/",
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const seo = await getHomepageSeo();
+  return pageMetadata({
+    title: seo.title || defaultHomepageSeo.title,
+    description: seo.description || defaultHomepageSeo.description,
+    keywords: seo.keywords,
+    canonicalUrl: seo.canonicalUrl,
+    path: "/",
+  });
+}
 
 export default async function Home() {
   const content = await getHomepageStorefrontContent();

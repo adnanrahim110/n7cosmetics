@@ -1,4 +1,11 @@
 import type { CollectionPageContent } from "../../content/collections";
+import {
+  emptyStorefrontPageSeo,
+  normalizeStorefrontPageSeo,
+  type StorefrontPageSeoContent,
+} from "./seo";
+
+export { emptyStorefrontPageSeo, normalizeStorefrontPageSeo, type StorefrontPageSeoContent };
 
 export interface StorefrontPageHeroContent {
   eyebrow: string;
@@ -28,6 +35,7 @@ export interface StorefrontPageComingSoonContent {
 export interface StorefrontPageConfiguration {
   hero: StorefrontPageHeroContent;
   detail: StorefrontPageDetailContent;
+  seo: StorefrontPageSeoContent;
 }
 
 export const bundlePageKey = "collection-page:bundles";
@@ -36,7 +44,12 @@ export function storefrontCollectionDatabaseKey(id: string): string {
   return `collection:${id}`;
 }
 
-export function defaultCollectionPageConfiguration(name: string, description: string | null): StorefrontPageConfiguration {
+export function defaultCollectionPageConfiguration(
+  name: string,
+  description: string | null,
+  seoTitle?: string | null,
+  seoDescription?: string | null,
+): StorefrontPageConfiguration {
   const configuration = emptyStorefrontPageConfiguration();
   return {
     hero: {
@@ -51,6 +64,11 @@ export function defaultCollectionPageConfiguration(name: string, description: st
       title: name,
       credit: "N7 Cosmetics",
     },
+    seo: {
+      ...configuration.seo,
+      title: seoTitle ?? "",
+      description: seoDescription ?? "",
+    },
   };
 }
 
@@ -62,7 +80,13 @@ export function storefrontCategoryDatabaseKey(categoryId: string): string {
   return `category-page:${categoryId}`;
 }
 
-export function defaultCategoryPageConfiguration(name: string, collectionName: string, description: string | null): StorefrontPageConfiguration {
+export function defaultCategoryPageConfiguration(
+  name: string,
+  collectionName: string,
+  description: string | null,
+  seoTitle?: string | null,
+  seoDescription?: string | null,
+): StorefrontPageConfiguration {
   const configuration = emptyStorefrontPageConfiguration();
   return {
     hero: {
@@ -76,6 +100,11 @@ export function defaultCategoryPageConfiguration(name: string, collectionName: s
       eyebrow: collectionName,
       title: name,
       description: description ?? "",
+    },
+    seo: {
+      ...configuration.seo,
+      title: seoTitle ?? "",
+      description: seoDescription ?? "",
     },
   };
 }
@@ -111,6 +140,7 @@ export function defaultSalePageConfiguration(
         image: "",
       },
     },
+    seo: emptyStorefrontPageSeo(),
   };
 }
 
@@ -137,6 +167,7 @@ export function emptyStorefrontPageConfiguration(): StorefrontPageConfiguration 
         image: "",
       },
     },
+    seo: emptyStorefrontPageSeo(),
   };
 }
 

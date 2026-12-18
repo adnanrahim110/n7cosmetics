@@ -21,6 +21,7 @@ import { getAvailableSaleNavigationItems } from "@/lib/commerce/sales";
 import { executeMutation, selectOne, selectRows } from "@/lib/db/query";
 import { withTransaction } from "@/lib/db/transaction";
 import { faqsContentSchema } from "@/lib/homepage/faqs";
+import { parseStorefrontPageSeo } from "@/lib/storefront-pages/seo";
 import type { PoolConnection, RowDataPacket } from "mysql2/promise";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -776,4 +777,12 @@ export async function saveFooterAction(formData: FormData): Promise<void> {
     });
   if (!parsed.success) invalid("footer");
   await saveSection("global", "footer", "Footer", parsed.data);
+}
+
+export async function saveHomepageSeoAction(formData: FormData): Promise<void> {
+  const administrator = await requireAdministrator(["OWNER", "MANAGER"]);
+  const parsed = parseStorefrontPageSeo(formData);
+  if (!parsed.success) invalid("seo");
+  await writeSection("home", "seo", "SEO & meta tags", parsed.data);
+  await finishSectionSave(administrator.id, "home", "seo", "SEO & meta tags");
 }

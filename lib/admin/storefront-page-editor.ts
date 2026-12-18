@@ -24,6 +24,13 @@ export interface StorefrontPageEditorTarget {
   collectionId?: string;
   saleId?: string;
   categoryId?: string;
+  entityName?: string;
+  collectionName?: string;
+  entityDescription?: string | null;
+  syncedSeo?: {
+    title: string;
+    description: string;
+  };
   defaultConfiguration: StorefrontPageConfiguration;
 }
 
@@ -71,7 +78,18 @@ export async function resolveStorefrontPageEditorTarget(
       databaseKey: storefrontCollectionDatabaseKey(collection.id),
       collectionId: collection.id, name: collection.name, path: `/${collection.slug}`,
       live: collection.status === "ACTIVE",
-      defaultConfiguration: defaultCollectionPageConfiguration(collection.name, collection.description),
+      entityName: collection.name,
+      entityDescription: collection.description,
+      syncedSeo: {
+        title: collection.seo_title ?? "",
+        description: collection.seo_description ?? "",
+      },
+      defaultConfiguration: defaultCollectionPageConfiguration(
+        collection.name,
+        collection.description,
+        collection.seo_title,
+        collection.seo_description,
+      ),
     };
   }
 
@@ -85,7 +103,20 @@ export async function resolveStorefrontPageEditorTarget(
       name: `${category.collection_name} / ${category.name}`,
       path: categoryHref(category.collection_slug, category.slug),
       categoryId: category.id, live: category.status === "ACTIVE" && category.collection_status === "ACTIVE",
-      defaultConfiguration: defaultCategoryPageConfiguration(category.name, category.collection_name, category.description),
+      entityName: category.name,
+      collectionName: category.collection_name,
+      entityDescription: category.description,
+      syncedSeo: {
+        title: category.seo_title ?? "",
+        description: category.seo_description ?? "",
+      },
+      defaultConfiguration: defaultCategoryPageConfiguration(
+        category.name,
+        category.collection_name,
+        category.description,
+        category.seo_title,
+        category.seo_description,
+      ),
     };
   }
 

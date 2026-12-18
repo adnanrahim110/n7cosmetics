@@ -32,7 +32,7 @@ const fixedPages = [
     editorPath: "/admin/pages/bundles",
     storefrontPath: "/bundles",
     Icon: PackageOpen,
-    note: "Hero · Detail",
+    note: "Hero · Detail · SEO",
   },
 ];
 

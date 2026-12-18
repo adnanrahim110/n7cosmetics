@@ -2,7 +2,7 @@ import { visibleProductSql } from "./product-status";
 import { productCardColumns, productCardDetails, type ProductCardRow } from "./product-card";
 import type { RowDataPacket } from "mysql2/promise";
 import type { CollectionProduct } from "@/content/collections";
-import { selectRows } from "@/lib/db/query";
+import { selectOne, selectRows } from "@/lib/db/query";
 import { hasDatabaseConfig } from "@/lib/env";
 import { getAvailableCategoryLinks, getCategoryBySlug } from "./categories";
 import { findCollection } from "./collection-records";
@@ -14,10 +14,12 @@ import {
   defaultCollectionPageConfiguration,
   normalizeStorefrontPageDetail,
   normalizeStorefrontPageHero,
+  normalizeStorefrontPageSeo,
   storefrontCollectionDatabaseKey,
   storefrontCategoryDatabaseKey,
   type StorefrontCollectionPageContent,
   type StorefrontPageConfiguration,
+  type StorefrontPageSeoContent,
 } from "@/lib/storefront-pages/config";
 
 interface CollectionProductRow extends RowDataPacket, ProductCardRow {
@@ -38,7 +40,11 @@ interface CollectionProductRow extends RowDataPacket, ProductCardRow {
 }
 
 interface PageSectionRow extends RowDataPacket {
-  section_key: "hero" | "detail";
+  section_key: "hero" | "detail" | "seo";
+  content_json: unknown;
+}
+
+interface SeoSectionRow extends RowDataPacket {
   content_json: unknown;
 }
 
@@ -81,14 +87,27 @@ export async function getStorefrontPageConfigurationByKey(
   const rows = await selectRows<PageSectionRow>(
     `SELECT section_key, content_json
      FROM page_sections
-     WHERE page_key = ? AND section_key IN ('hero', 'detail') AND is_enabled = 1`,
+     WHERE page_key = ? AND section_key IN ('hero', 'detail', 'seo') AND is_enabled = 1`,
     [pageKey],
   );
   const sections = new Map(rows.map((row) => [row.section_key, parseContentJson(row.content_json)]));
   return {
     hero: sections.has("hero") ? normalizeStorefrontPageHero(sections.get("hero")) : fallback.hero,
     detail: sections.has("detail") ? normalizeStorefrontPageDetail(sections.get("detail")) : fallback.detail,
+    seo: sections.has("seo") ? normalizeStorefrontPageSeo(sections.get("seo")) : fallback.seo,
   };
+}
+
+export async function getStorefrontPageSeoByKey(pageKey: string): Promise<StorefrontPageSeoContent> {
+  if (!hasDatabaseConfig()) return normalizeStorefrontPageSeo(null);
+  const row = await selectOne<SeoSectionRow>(
+    `SELECT content_json
+     FROM page_sections
+     WHERE page_key = ? AND section_key = 'seo' AND is_enabled = 1
+     LIMIT 1`,
+    [pageKey],
+  );
+  return normalizeStorefrontPageSeo(parseContentJson(row?.content_json));
 }
 
 async function getProductsByIds(productIds: string[]): Promise<CollectionProduct[]> {
@@ -221,14 +240,22 @@ export async function getBundlePage(): Promise<StorefrontCollectionPageContent> 
 export async function getCollectionPage(slug: string) {
   const record = await findCollection("slug", slug, "public");
   if (!record) return null;
-  const [products, configuration, categories] = await Promise.all([
+  const [products, loadedConfiguration, categories] = await Promise.all([
     getCollectionProducts(slug),
     getStorefrontPageConfigurationByKey(
       storefrontCollectionDatabaseKey(record.id),
-      defaultCollectionPageConfiguration(record.name, record.description),
+      defaultCollectionPageConfiguration(record.name, record.description, record.seo_title, record.seo_description),
     ),
     getAvailableCategoryLinks(slug),
   ]);
+  const configuration: StorefrontPageConfiguration = {
+    ...loadedConfiguration,
+    seo: {
+      ...loadedConfiguration.seo,
+      title: record.seo_title ?? "",
+      description: record.seo_description ?? "",
+    },
+  };
   return {
     record,
     collection: { ...pageContent(slug, products, configuration), categories, collectionImage: record.image_url },
@@ -239,13 +266,27 @@ export async function getCategoryPage(collectionSlug: string, categorySlug: stri
   if (!isCategoryCollectionSlug(collectionSlug)) return null;
   const category = await getCategoryBySlug(collectionSlug, categorySlug);
   if (!category) return null;
-  const [products, pageConfiguration] = await Promise.all([
+  const [products, loadedConfiguration] = await Promise.all([
     getCollectionProducts(collectionSlug, category.id),
     getStorefrontPageConfigurationByKey(
       storefrontCategoryDatabaseKey(category.id),
-      defaultCategoryPageConfiguration(category.name, category.collection_name, category.description),
+      defaultCategoryPageConfiguration(
+        category.name,
+        category.collection_name,
+        category.description,
+        category.seo_title,
+        category.seo_description,
+      ),
     ),
   ]);
+  const pageConfiguration: StorefrontPageConfiguration = {
+    ...loadedConfiguration,
+    seo: {
+      ...loadedConfiguration.seo,
+      title: category.seo_title ?? "",
+      description: category.seo_description ?? "",
+    },
+  };
   const collection = {
     ...pageContent(collectionSlug, products, pageConfiguration),
     categoryId: category.id,
